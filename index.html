@@ -750,16 +750,17 @@
             return;
         }
 
-        if (!confirm('Are you sure you want to archive the current day and start a new day?')) {
-            return;
-        }
-
         const rawDate = document.getElementById('orderDate').value;
         const dateExists = archivedLogs.some(group => group.dateKey === rawDate);
         
         if (dateExists) {
-            alert(`The date "${rawDate}" has already been archived!\n\nPlease change the Order Date first before archiving a new day.`);
-            return;
+            if (!confirm(`The date "${rawDate}" is already archived. Do you want to update/overwrite this archived day?`)) {
+                return;
+            }
+        } else {
+            if (!confirm('Are you sure you want to archive the current day and start a new day?')) {
+                return;
+            }
         }
 
         const dateStr = getFormattedDate(rawDate);
@@ -787,7 +788,7 @@
 
         // Only warn if there are active orders present
         if (orderLog.length > 0) {
-            const proceed = confirm('Warning: You currently have active logged orders. Restoring the latest archived day will overwrite and erase your active orders. Do you wish to proceed?');
+            const proceed = confirm('Warning: You currently have active logged orders. Restoring the latest archived day will overwrite your active orders. Do you wish to proceed?');
             if (!proceed) {
                 return;
             }
@@ -796,38 +797,23 @@
         // Target the most recent archive entry (first element in archivedLogs)
         const latestArchive = archivedLogs[0];
 
+        // Load archived data into active fields without deleting from DB
         document.getElementById('orderDate').value = latestArchive.dateKey;
         orderLog = JSON.parse(JSON.stringify(latestArchive.orders));
 
-        // Delete from DB and local archivedLogs
-        if (window.deleteArchiveFromDatabase) {
-            window.deleteArchiveFromDatabase(latestArchive.dateKey);
-        }
-
-        archivedLogs.shift();
         window.saveAllData();
         renderTables(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function checkArchiveButtonState() {
-        const rawDate = document.getElementById('orderDate').value;
         const archiveBtn = document.querySelector('.btn-archive');
         if (!archiveBtn) return;
-
-        const dateExists = (archivedLogs || []).some(group => group.dateKey === rawDate);
         
-        if (dateExists) {
-            archiveBtn.disabled = true;
-            archiveBtn.style.opacity = '0.5';
-            archiveBtn.style.cursor = 'not-allowed';
-            archiveBtn.title = 'This date is already archived. Change the date to archive.';
-        } else {
-            archiveBtn.disabled = false;
-            archiveBtn.style.opacity = '1';
-            archiveBtn.style.cursor = 'pointer';
-            archiveBtn.title = '';
-        }
+        archiveBtn.disabled = false;
+        archiveBtn.style.opacity = '1';
+        archiveBtn.style.cursor = 'pointer';
+        archiveBtn.title = '';
     }
 
     function editOrder(index) {
