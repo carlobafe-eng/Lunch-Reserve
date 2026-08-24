@@ -116,8 +116,14 @@
         .btn-archive { background-color: #8e44ad; color: white; width: 100%; padding: 12px; font-size: 1rem; margin-top: 15px; }
         .btn-archive:hover { background-color: #71368a; }
 
+        .btn-restore { background-color: #d35400; color: white; width: 100%; padding: 12px; font-size: 1rem; margin-top: 10px; }
+        .btn-restore:hover { background-color: #a04000; }
+
         .btn-print { background-color: var(--primary-color); color: white; width: 100%; padding: 12px; font-size: 1rem; margin-top: 10px; }  
         .btn-print:hover { background-color: #1a252f; }  
+
+        .btn-toggle-total { background-color: #34495e; color: white; padding: 4px 10px; font-size: 0.8rem; margin-left: 8px; vertical-align: middle; }
+        .btn-toggle-total:hover { background-color: #1a252f; }
 
         .button-group {
             display: flex;
@@ -225,6 +231,7 @@
             border-radius: 4px;
             font-size: 1.2rem;
             font-weight: bold;
+            letter-spacing: 1px;
         }
 
         .archive-inputs-container {
@@ -384,6 +391,7 @@
     </div>
 
     <button class="btn-archive" onclick="archiveCurrentDay()">Archive & Start New Day</button>
+    <button class="btn-restore" onclick="restoreLatestArchive()">Edit Last Archived Day</button>
     <button class="btn-print" onclick="generatePrintView()">Generate Printable Order Summary</button>
 
     <!-- ARCHIVED ORDERS SECTION -->
@@ -399,8 +407,11 @@
         </div>
 
         <div class="grand-total-banner">
-            <span id="grandTotalLabel">GRAND TOTAL OF SELECTED ARCHIVES:</span>
-            <div class="grand-total-display" id="grandTotalDisplay">₱0.00</div>
+            <div>
+                <span id="grandTotalLabel">GRAND TOTAL OF SELECTED ARCHIVES:</span>
+                <button class="btn-toggle-total" id="toggleTotalBtn" onclick="toggleGrandTotalVisibility()">Show Total</button>
+            </div>
+            <div class="grand-total-display" id="grandTotalDisplay">₱••••••</div>
         </div>
 
         <div id="archiveList"></div>
@@ -453,9 +464,11 @@
     var orderLog = [];  
     var archivedLogs = []; 
     var editingIndex = -1;
+    var isGrandTotalVisible = false;
 
     window.saveAllData = function() {};
     window.saveArchiveToDatabase = function() {};
+    window.deleteArchiveFromDatabase = function() {};
 
     document.getElementById('orderDate').valueAsDate = new Date();  
 
@@ -710,10 +723,25 @@
         });
     }
 
+    function toggleGrandTotalVisibility() {
+        isGrandTotalVisible = !isGrandTotalVisible;
+        const btn = document.getElementById('toggleTotalBtn');
+        if (btn) btn.innerText = isGrandTotalVisible ? 'Hide Total' : 'Show Total';
+        calculateGrandTotal();
+    }
+
     function calculateGrandTotal(visibleGroups) {
         const targetList = visibleGroups || archivedLogs;
+        const displayElem = document.getElementById('grandTotalDisplay');
+        if (!displayElem) return;
+
+        if (!isGrandTotalVisible) {
+            displayElem.innerText = '₱••••••';
+            return;
+        }
+
         let grandTotal = targetList.reduce((sum, group) => sum + parseAmount(group.dayTotal), 0);
-        document.getElementById('grandTotalDisplay').innerText = `₱${formatCurrency(grandTotal)}`;
+        displayElem.innerText = `₱${formatCurrency(grandTotal)}`;
     }
 
     function archiveCurrentDay() {
@@ -721,6 +749,11 @@
             alert('No active orders to archive.');
             return;
         }
+
+        if (!confirm('Are you sure you want to archive the current day and start a new day?')) {
+            return;
+        }
+
         const rawDate = document.getElementById('orderDate').value;
         const dateExists = archivedLogs.some(group => group.dateKey === rawDate);
         
@@ -744,6 +777,39 @@
         window.saveArchiveToDatabase(archiveGroup);
         orderLog = [];
         window.saveAllData();
+    }
+
+    function restoreLatestArchive() {
+        if (archivedLogs.length === 0) {
+            alert('No archived days found to restore.');
+            return;
+        }
+
+        if (orderLog.length > 0) {
+            if (!confirm('You currently have active orders. Restoring the latest archived day will overwrite current active orders. Do you wish to proceed?')) {
+                return;
+            }
+        }
+
+        // Target the most recent archive entry (first element in archivedLogs)
+        const latestArchive = archivedLogs[0];
+        
+        if (!confirm(`Restore and edit the archive for ${latestArchive.date}?`)) {
+            return;
+        }
+
+        document.getElementById('orderDate').value = latestArchive.dateKey;
+        orderLog = JSON.parse(JSON.stringify(latestArchive.orders));
+
+        // Delete from DB and local archivedLogs
+        if (window.deleteArchiveFromDatabase) {
+            window.deleteArchiveFromDatabase(latestArchive.dateKey);
+        }
+
+        archivedLogs.shift();
+        window.saveAllData();
+        renderTables(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function checkArchiveButtonState() {
@@ -1017,7 +1083,7 @@
 <!-- FIREBASE REALTIME DATABASE INTEGRATION -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getDatabase, ref, set, remove, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyCteao4i_S-uA6wpfoDIj7BFwuPwJHEmGY",
@@ -1047,10 +1113,17 @@
 
     window.saveArchiveToDatabase = function(archiveGroup) {
         const rawDate = archiveGroup.dateKey || document.getElementById('orderDate').value || new Date().toISOString().split('T')[0];
-        const monthFolder = rawDate.substring(0, 7); // e.g. "2026-07"
+        const monthFolder = rawDate.substring(0, 7); // e.g. "2026-08"
         
         const dayRef = ref(db, `archivedDaysHistory/${monthFolder}/${rawDate}`);
         set(dayRef, archiveGroup);
+    };
+
+    window.deleteArchiveFromDatabase = function(dateKey) {
+        if (!dateKey) return;
+        const monthFolder = dateKey.substring(0, 7);
+        const dayRef = ref(db, `archivedDaysHistory/${monthFolder}/${dateKey}`);
+        remove(dayRef);
     };
 
     onValue(activeRef, (snapshot) => {
