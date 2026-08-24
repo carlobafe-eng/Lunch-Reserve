@@ -785,18 +785,16 @@
             return;
         }
 
+        // Only warn if there are active orders present
         if (orderLog.length > 0) {
-            if (!confirm('You currently have active orders. Restoring the latest archived day will overwrite current active orders. Do you wish to proceed?')) {
+            const proceed = confirm('Warning: You currently have active logged orders. Restoring the latest archived day will overwrite and erase your active orders. Do you wish to proceed?');
+            if (!proceed) {
                 return;
             }
         }
 
         // Target the most recent archive entry (first element in archivedLogs)
         const latestArchive = archivedLogs[0];
-        
-        if (!confirm(`Restore and edit the archive for ${latestArchive.date}?`)) {
-            return;
-        }
 
         document.getElementById('orderDate').value = latestArchive.dateKey;
         orderLog = JSON.parse(JSON.stringify(latestArchive.orders));
