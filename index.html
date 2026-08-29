@@ -310,6 +310,7 @@
 <div class="container no-print">  
     <h1>ORDER SUMMARY <span class="sync-badge" id="syncBadge">Connecting...</span></h1>  
 
+    <!-- Setup Menu and Item Prices -->  
     <div class="config-card">  
         <div class="form-row">  
             <div class="form-group" style="flex-grow: 2;">  
@@ -324,6 +325,7 @@
         </div>  
     </div>  
 
+    <!-- Person Order Entry Form -->  
     <div class="config-card">  
         <h2 id="formTitle">Add Person's Order</h2>  
         <div class="form-row">  
@@ -342,6 +344,7 @@
         </div>
     </div>  
 
+    <!-- Current Active Orders Table -->  
     <h2>Active Logged Orders</h2>  
     <div class="table-wrapper">
         <table id="ordersTable">  
@@ -356,6 +359,7 @@
         </table>  
     </div>
 
+    <!-- Calculated Total Summary -->  
     <h2>Overall Item Totals Summary</h2>  
     <div class="table-wrapper">
         <table id="summaryTable">  
@@ -369,6 +373,7 @@
         </table>  
     </div>
 
+    <!-- Active Payment Tracker Directory -->
     <h2>Payment Tracker Directory (Active)</h2>
     <div class="table-wrapper">
         <table id="paymentTable">
@@ -389,9 +394,11 @@
     <button class="btn-restore" onclick="restoreLatestArchive()">Edit Last Archived Day</button>
     <button class="btn-print" onclick="generatePrintView()">Generate Printable Order Summary</button>
 
+    <!-- ARCHIVED ORDERS SECTION -->
     <div class="archive-section" id="archiveContainer">
         <h2>Archived Past Orders & Pending Payments</h2>
         
+        <!-- Filter Selector for Archive Month -->
         <div class="archive-filter-bar">
             <label for="monthFilter">Select Archive Month:</label>
             <select id="monthFilter" onchange="renderTables(false)">
@@ -411,6 +418,7 @@
     </div>
 </div>  
 
+<!-- PRINTABLE TEMPLATE -->  
 <div id="print-area">  
     <div class="print-page-1">
         <div>
@@ -532,7 +540,7 @@
             .map(Number)
             .sort((a, b) => b - a);
 
-        const breakdownParts = sortedQtys.map(qty => `${qtyCounts[qty]}x${qty}`);
+        const breakdownParts = sortedQtys.map(qty => `${qty}x${qtyCounts[qty]}`);
         return `${totalQty} (${breakdownParts.join(', ')})`;
     }
 
@@ -1087,6 +1095,7 @@
     updateMenuOptions(false);
 </script>
 
+<!-- FIREBASE REALTIME DATABASE INTEGRATION -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getDatabase, ref, set, remove, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
