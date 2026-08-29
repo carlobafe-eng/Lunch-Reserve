@@ -522,9 +522,10 @@
         return num.toString();
     }
 
-    function isSameAgency(eAgency, targetKey) {
+    function isSameAgency(eAgency, targetKey, customMap) {
         let agencyVal = eAgency || 'A';
-        return agencyVal === targetKey || agencyVal === agencyNames[targetKey];
+        let currentMap = customMap || agencyNames;
+        return agencyVal === targetKey || agencyVal === currentMap[targetKey];
     }
 
     function updateAgencyNames(changedKey) {
@@ -536,7 +537,6 @@
                 alert(`Class name cannot be blank. Reverting to default: Slot ${changedKey}.`);
                 inputElem.value = changedKey;
             } else {
-                // Check for duplicates across other slots
                 const isDuplicate = agencyKeys.some(key => {
                     if (key === changedKey) return false;
                     const existingName = document.getElementById(`agencyName${key}`).value.trim().toLowerCase();
@@ -595,7 +595,7 @@
         });
 
         const totalValue = wholeCount + (halfCount * 0.5);
-        if (totalValue === 0) return '0';
+        if (totalValue === 0) return ''; // Adjustment 3: Leave blank if zero
 
         const floorVal = Math.floor(totalValue);
         let totalDisplay = (totalValue % 1 === 0.5) 
@@ -619,7 +619,7 @@
             });
         });
 
-        if (totalQty === 0) return '0';
+        if (totalQty === 0) return ''; // Adjustment 3: Leave blank if zero
 
         const sortedQtys = Object.keys(qtyCounts)
             .map(Number)
@@ -1054,7 +1054,8 @@
             let rowHTML = `<td>rice</td>`;
             activeKeys.forEach(k => {
                 let filteredLog = orderLog.filter(e => isSameAgency(e.agency, k));
-                rowHTML += `<td>${calculateRiceBreakdown(filteredLog)}</td>`;
+                let val = calculateRiceBreakdown(filteredLog);
+                rowHTML += `<td>${val}</td>`;
             });
             rowHTML += `<td><strong>${calculateRiceBreakdown(orderLog)}</strong></td>`;
             tr.innerHTML = rowHTML;
@@ -1069,12 +1070,12 @@
             let rowHTML = `<td>${item}</td>`;
             activeKeys.forEach(k => {
                 let filteredLog = orderLog.filter(e => isSameAgency(e.agency, k));
-                let displayVal = '0';
+                let displayVal = '';
                 if (unitPrice > 0 && unitPrice <= 25) {
                     displayVal = calculatePieceBreakdown(item, filteredLog);
                 } else {
                     let agencyItemSum = filteredLog.reduce((sum, e) => sum + e.items.filter(i => i.item.toLowerCase() === item.toLowerCase()).reduce((s, i) => s + i.qty, 0), 0);
-                    displayVal = formatQuantity(agencyItemSum);
+                    displayVal = agencyItemSum > 0 ? formatQuantity(agencyItemSum) : ''; // Adjustment 3: Blank if 0
                 }
                 rowHTML += `<td>${displayVal}</td>`;
             });
@@ -1084,7 +1085,7 @@
                 grandTotalDisplay = calculatePieceBreakdown(item, orderLog);
             } else {
                 let totalItemSum = orderLog.reduce((sum, e) => sum + e.items.filter(i => i.item.toLowerCase() === item.toLowerCase()).reduce((s, i) => s + i.qty, 0), 0);
-                grandTotalDisplay = formatQuantity(totalItemSum);
+                grandTotalDisplay = totalItemSum > 0 ? formatQuantity(totalItemSum) : ''; // Adjustment 3: Blank if 0
             }
 
             rowHTML += `<td><strong>${grandTotalDisplay}</strong></td>`;
@@ -1110,11 +1111,12 @@
                 }
 
                 visibleGroups.push(group);
-                let savedAgencies = group.agencyNames || agencyNames;
+                // Adjustment 2: Use archived instance slot names specifically, defaulting to key if blank
+                let savedAgencies = group.agencyNames || {};
 
                 let sortedOrders = [...group.orders].sort((a, b) => {
-                    let keyA = agencyKeys.find(k => k === a.agency || savedAgencies[k] === a.agency) || 'A';
-                    let keyB = agencyKeys.find(k => k === b.agency || savedAgencies[k] === b.agency) || 'A';
+                    let keyA = agencyKeys.find(k => k === a.agency || (savedAgencies[k] && savedAgencies[k] === a.agency)) || 'A';
+                    let keyB = agencyKeys.find(k => k === b.agency || (savedAgencies[k] && savedAgencies[k] === b.agency)) || 'A';
                     return agencyKeys.indexOf(keyA) - agencyKeys.indexOf(keyB);
                 });
 
@@ -1145,8 +1147,8 @@
                     
                     let itemDesc = buildCombinedOrderDetails(entry.items);
                     let displayVal = entry.customTotal || '';
-                    let entryKey = agencyKeys.find(k => k === entry.agency || savedAgencies[k] === entry.agency) || 'A';
-                    let agencyLabel = savedAgencies[entryKey] || entryKey;
+                    let entryKey = agencyKeys.find(k => k === entry.agency || (savedAgencies[k] && savedAgencies[k] === entry.agency)) || 'A';
+                    let agencyLabel = savedAgencies[entryKey] || entryKey; // Adjustment 2: Fallback to slot letter if blank
 
                     let originalIdx = group.orders.findIndex(o => o === entry);
 
@@ -1237,7 +1239,8 @@
             let rowHTML = `<td style="border:1px solid #000; padding:6px;">rice</td>`;
             activeKeys.forEach(k => {
                 let filteredLog = orderLog.filter(e => isSameAgency(e.agency, k));
-                rowHTML += `<td style="border:1px solid #000; padding:6px;">${calculateRiceBreakdown(filteredLog)}</td>`;
+                let val = calculateRiceBreakdown(filteredLog);
+                rowHTML += `<td style="border:1px solid #000; padding:6px;">${val}</td>`;
             });
             rowHTML += `<td style="border:1px solid #000; padding:6px;"><strong>${calculateRiceBreakdown(orderLog)}</strong></td>`;
             tr.innerHTML = rowHTML;
@@ -1251,12 +1254,12 @@
             let rowHTML = `<td style="border:1px solid #000; padding:6px;">${item}</td>`;
             activeKeys.forEach(k => {
                 let filteredLog = orderLog.filter(e => isSameAgency(e.agency, k));
-                let displayVal = '0';
+                let displayVal = '';
                 if (unitPrice > 0 && unitPrice <= 25) {
                     displayVal = calculatePieceBreakdown(item, filteredLog);
                 } else {
                     let agencyItemSum = filteredLog.reduce((sum, e) => sum + e.items.filter(i => i.item.toLowerCase() === item.toLowerCase()).reduce((s, i) => s + i.qty, 0), 0);
-                    displayVal = formatQuantity(agencyItemSum);
+                    displayVal = agencyItemSum > 0 ? formatQuantity(agencyItemSum) : ''; // Adjustment 3: Blank if 0
                 }
                 rowHTML += `<td style="border:1px solid #000; padding:6px;">${displayVal}</td>`;
             });
@@ -1266,7 +1269,7 @@
                 grandTotalDisplay = calculatePieceBreakdown(item, orderLog);
             } else {
                 let totalItemSum = orderLog.reduce((sum, e) => sum + e.items.filter(i => i.item.toLowerCase() === item.toLowerCase()).reduce((s, i) => s + i.qty, 0), 0);
-                grandTotalDisplay = formatQuantity(totalItemSum);
+                grandTotalDisplay = totalItemSum > 0 ? formatQuantity(totalItemSum) : ''; // Adjustment 3: Blank if 0
             }
 
             rowHTML += `<td style="border:1px solid #000; padding:6px;"><strong>${grandTotalDisplay}</strong></td>`;
@@ -1276,7 +1279,15 @@
 
         const printOrderBody = document.querySelector('#printOrderBreakdownTable tbody');
         printOrderBody.innerHTML = '';
-        orderLog.forEach(entry => {
+
+        // Adjustment 1: Sort printable order details breakdown same as in archived days
+        let sortedOrderLog = [...orderLog].sort((a, b) => {
+            let keyA = agencyKeys.find(k => k === a.agency || agencyNames[k] === a.agency) || 'A';
+            let keyB = agencyKeys.find(k => k === b.agency || agencyNames[k] === b.agency) || 'A';
+            return agencyKeys.indexOf(keyA) - agencyKeys.indexOf(keyB);
+        });
+
+        sortedOrderLog.forEach(entry => {
             let tr = document.createElement('tr');
             let entryKey = agencyKeys.find(k => k === entry.agency || agencyNames[k] === entry.agency) || 'A';
             let agencyLabel = agencyNames[entryKey];
