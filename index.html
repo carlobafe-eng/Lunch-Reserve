@@ -3,7 +3,7 @@
 <head>  
     <meta charset="UTF-8">  
     <meta name="viewport" content="width=device-width, initial-scale=1.0">  
-    <title>Order & Payment Tracker (Multi-Agency)</title>  
+    <title>Order & Payment Tracker (Multi-Class)</title>  
     <style>  
         :root {  
             --primary-color: #2c3e50;  
@@ -331,15 +331,15 @@
             <button class="btn-add" style="margin-top: 5px;" onclick="updateMenuOptions()">Set Menu</button>  
         </div>  
 
-        <!-- Agency Customization -->
+        <!-- Class Customization -->
         <div style="margin-top: 10px; border-top: 1px dashed #ccc; padding-top: 10px;">
-            <label>Rename Agencies (Max 5 Slots):</label>
+            <label>Rename Class Slots (Max 5 Slots):</label>
             <div class="agency-rename-grid">
-                <div><label style="font-size: 0.75rem;">Agency A:</label><input type="text" id="agencyNameA" value="Agency A" onchange="updateAgencyNames()"></div>
-                <div><label style="font-size: 0.75rem;">Agency B:</label><input type="text" id="agencyNameB" value="Agency B" onchange="updateAgencyNames()"></div>
-                <div><label style="font-size: 0.75rem;">Agency C:</label><input type="text" id="agencyNameC" value="Agency C" onchange="updateAgencyNames()"></div>
-                <div><label style="font-size: 0.75rem;">Agency D:</label><input type="text" id="agencyNameD" value="Agency D" onchange="updateAgencyNames()"></div>
-                <div><label style="font-size: 0.75rem;">Agency E:</label><input type="text" id="agencyNameE" value="Agency E" onchange="updateAgencyNames()"></div>
+                <div><label style="font-size: 0.75rem;">Slot 1 (A):</label><input type="text" id="agencyNameA" value="A" onchange="updateAgencyNames()"></div>
+                <div><label style="font-size: 0.75rem;">Slot 2 (B):</label><input type="text" id="agencyNameB" value="B" onchange="updateAgencyNames()"></div>
+                <div><label style="font-size: 0.75rem;">Slot 3 (C):</label><input type="text" id="agencyNameC" value="C" onchange="updateAgencyNames()"></div>
+                <div><label style="font-size: 0.75rem;">Slot 4 (D):</label><input type="text" id="agencyNameD" value="D" onchange="updateAgencyNames()"></div>
+                <div><label style="font-size: 0.75rem;">Slot 5 (E):</label><input type="text" id="agencyNameE" value="E" onchange="updateAgencyNames()"></div>
             </div>
         </div>
     </div>  
@@ -353,7 +353,7 @@
                 <input type="text" id="personName" placeholder="e.g. Austin">  
             </div>  
             <div class="form-group" style="flex: 1;">  
-                <label for="agencySelect">Agency:</label>  
+                <label for="agencySelect">Class:</label>  
                 <select id="agencySelect"></select>  
             </div>  
         </div>  
@@ -374,7 +374,7 @@
             <thead>  
                 <tr>  
                     <th>Customer Name</th>  
-                    <th>Agency</th>
+                    <th>Class</th>
                     <th>Ordered Items</th>  
                     <th style="width: 110px;">Action</th>  
                 </tr>  
@@ -390,7 +390,7 @@
             <thead>  
                 <tr id="summaryTableHeader">
                     <th>Menu Item</th>  
-                    <!-- Dynamic Agency Columns inserted here -->
+                    <!-- Dynamic Class Columns inserted here -->
                     <th>Grand Total Quantity</th>
                 </tr>  
             </thead>  
@@ -405,7 +405,7 @@
             <thead>
                 <tr>
                     <th>Customer Name</th>
-                    <th>Agency</th>
+                    <th>Class</th>
                     <th>Subtotal (₱)</th>
                     <th>Remark</th>
                     <th>Paid Date/Time</th>
@@ -476,7 +476,7 @@
             <thead>  
                 <tr style="background:#eee;">  
                     <th style="border:1px solid #000; padding:6px; width:25%;">Name</th>  
-                    <th style="border:1px solid #000; padding:6px; width:20%;">Agency</th>
+                    <th style="border:1px solid #000; padding:6px; width:20%;">Class</th>
                     <th style="border:1px solid #000; padding:6px;">Order Details</th>  
                 </tr>  
             </thead>  
@@ -488,7 +488,7 @@
 <script>  
     var availableMenu = {};  
     var agencyKeys = ['A', 'B', 'C', 'D', 'E'];
-    var agencyNames = { 'A': 'Agency A', 'B': 'Agency B', 'C': 'Agency C', 'D': 'Agency D', 'E': 'Agency E' };
+    var agencyNames = { 'A': 'A', 'B': 'B', 'C': 'C', 'D': 'D', 'E': 'E' };
     var orderLog = [];  
     var archivedLogs = []; 
     var editingIndex = -1;
@@ -525,7 +525,7 @@
     function updateAgencyNames() {
         agencyKeys.forEach(key => {
             const val = document.getElementById(`agencyName${key}`).value.trim();
-            agencyNames[key] = val || `Agency ${key}`;
+            agencyNames[key] = val || key;
         });
         populateAgencyDropdown();
         renderTables(true);
@@ -882,7 +882,7 @@
         if (latestArchive.agencyNames) {
             agencyNames = JSON.parse(JSON.stringify(latestArchive.agencyNames));
             agencyKeys.forEach(k => {
-                document.getElementById(`agencyName${k}`).value = agencyNames[k] || `Agency ${k}`;
+                document.getElementById(`agencyName${k}`).value = agencyNames[k] || k;
             });
         }
 
@@ -951,6 +951,9 @@
         let itemTotals = {};  
         let hasRice = false;
 
+        // Determine active Class keys present in the current day's orders
+        let activeKeys = agencyKeys.filter(k => orderLog.some(e => e.agency === k));
+
         orderLog.forEach((entry, idx) => {  
             let itemDesc = buildCombinedOrderDetails(entry.items);  
             let agencyDisplayName = agencyNames[entry.agency || 'A'];
@@ -1003,9 +1006,9 @@
             paymentBody.appendChild(tr2);
         });  
 
-        // Build Kitchen Summary Columns
+        // Build Kitchen Summary Columns (Hides non-existent classes)
         let headerHTML = '<th>Menu Item</th>';
-        agencyKeys.forEach(k => {
+        activeKeys.forEach(k => {
             headerHTML += `<th>${agencyNames[k]}</th>`;
         });
         headerHTML += '<th>Grand Total Quantity</th>';
@@ -1015,7 +1018,7 @@
         if (hasRice) {
             let tr = document.createElement('tr');  
             let rowHTML = `<td>rice</td>`;
-            agencyKeys.forEach(k => {
+            activeKeys.forEach(k => {
                 rowHTML += `<td>${calculateRiceBreakdown(orderLog, k)}</td>`;
             });
             rowHTML += `<td><strong>${calculateRiceBreakdown(orderLog)}</strong></td>`;
@@ -1029,7 +1032,7 @@
             const unitPrice = availableMenu[item.toLowerCase()] || 0;
             
             let rowHTML = `<td>${item}</td>`;
-            agencyKeys.forEach(k => {
+            activeKeys.forEach(k => {
                 let displayVal = '0';
                 if (unitPrice > 0 && unitPrice <= 25) {
                     displayVal = calculatePieceBreakdown(item, orderLog, k);
@@ -1075,6 +1078,13 @@
                 visibleGroups.push(group);
                 let savedAgencies = group.agencyNames || agencyNames;
 
+                // Sort archived orders in slot sequence A -> E regardless of custom names
+                let sortedOrders = [...group.orders].sort((a, b) => {
+                    let idxA = agencyKeys.indexOf(a.agency || 'A');
+                    let idxB = agencyKeys.indexOf(b.agency || 'A');
+                    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+                });
+
                 let card = document.createElement('div');
                 card.className = 'config-card';
                 card.style.marginBottom = '15px';
@@ -1085,7 +1095,7 @@
                         <thead>
                             <tr>
                                 <th>Customer Name</th>
-                                <th>Agency</th>
+                                <th>Class</th>
                                 <th>Ordered Items</th>
                                 <th>Subtotal (₱)</th>
                                 <th>Remark</th>
@@ -1095,24 +1105,27 @@
                         </thead>
                         <tbody>`;
                 
-                group.orders.forEach((entry, idx) => {
+                sortedOrders.forEach((entry, idx) => {
                     let statusClass = 'status-unpaid';
                     if (entry.paymentStatus === 'PAID (CASH)') statusClass = 'status-cash';
                     if (entry.paymentStatus === 'PAID (GCASH)') statusClass = 'status-gcash';
                     
                     let itemDesc = buildCombinedOrderDetails(entry.items);
                     let displayVal = entry.customTotal || '';
-                    let agencyLabel = savedAgencies[entry.agency || 'A'] || `Agency ${entry.agency || 'A'}`;
+                    let agencyLabel = savedAgencies[entry.agency || 'A'] || (entry.agency || 'A');
+
+                    // Locate original order index for data updating
+                    let originalIdx = group.orders.findIndex(o => o === entry);
 
                     html += `<tr>
                         <td><strong>${entry.name}</strong></td>
                         <td><span style="background:#eef2f5; padding:2px 6px; border-radius:4px; font-weight:bold;">${agencyLabel}</span></td>
                         <td>${itemDesc}</td>
-                        <td><input type="text" class="price-input" value="${displayVal}" onchange="updateCustomTotal(${idx}, this.value, true, ${gIdx})" onblur="formatInputOnBlur(this, ${idx}, true, ${gIdx})"></td>
+                        <td><input type="text" class="price-input" value="${displayVal}" onchange="updateCustomTotal(${originalIdx}, this.value, true, ${gIdx})" onblur="formatInputOnBlur(this, ${originalIdx}, true, ${gIdx})"></td>
                         <td class="${statusClass}">${entry.paymentStatus}</td>
                         <td>${entry.paidTimeStamp || '—'}</td>
                         <td>
-                            <select onchange="updatePaymentStatus(${idx}, this.value, true, ${gIdx}, this)">
+                            <select onchange="updatePaymentStatus(${originalIdx}, this.value, true, ${gIdx}, this)">
                                 <option value="UNPAID" ${entry.paymentStatus === 'UNPAID' ? 'selected' : ''}>Unpaid</option>
                                 <option value="PAID (CASH)" ${entry.paymentStatus === 'PAID (CASH)' ? 'selected' : ''}>Paid (Cash)</option>
                                 <option value="PAID (GCASH)" ${entry.paymentStatus === 'PAID (GCASH)' ? 'selected' : ''}>Paid (GCash)</option>
@@ -1161,8 +1174,10 @@
         const printSummaryBody = document.querySelector('#printSummaryTable tbody');
         printSummaryBody.innerHTML = '';
 
+        let activeKeys = agencyKeys.filter(k => orderLog.some(e => e.agency === k));
+
         let headerHTML = '<th style="border:1px solid #000; padding:6px;">Item Name</th>';
-        agencyKeys.forEach(k => {
+        activeKeys.forEach(k => {
             headerHTML += `<th style="border:1px solid #000; padding:6px;">${agencyNames[k]}</th>`;
         });
         headerHTML += '<th style="border:1px solid #000; padding:6px;">Grand Total</th>';
@@ -1185,7 +1200,7 @@
         if (hasRice) {
             let tr = document.createElement('tr');
             let rowHTML = `<td style="border:1px solid #000; padding:6px;">rice</td>`;
-            agencyKeys.forEach(k => {
+            activeKeys.forEach(k => {
                 rowHTML += `<td style="border:1px solid #000; padding:6px;">${calculateRiceBreakdown(orderLog, k)}</td>`;
             });
             rowHTML += `<td style="border:1px solid #000; padding:6px;"><strong>${calculateRiceBreakdown(orderLog)}</strong></td>`;
@@ -1198,7 +1213,7 @@
             const unitPrice = availableMenu[item.toLowerCase()] || 0;
             
             let rowHTML = `<td style="border:1px solid #000; padding:6px;">${item}</td>`;
-            agencyKeys.forEach(k => {
+            activeKeys.forEach(k => {
                 let displayVal = '0';
                 if (unitPrice > 0 && unitPrice <= 25) {
                     displayVal = calculatePieceBreakdown(item, orderLog, k);
