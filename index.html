@@ -310,7 +310,6 @@
 <div class="container no-print">  
     <h1>ORDER SUMMARY <span class="sync-badge" id="syncBadge">Connecting...</span></h1>  
 
-    <!-- Setup Menu and Item Prices -->  
     <div class="config-card">  
         <div class="form-row">  
             <div class="form-group" style="flex-grow: 2;">  
@@ -325,7 +324,6 @@
         </div>  
     </div>  
 
-    <!-- Person Order Entry Form -->  
     <div class="config-card">  
         <h2 id="formTitle">Add Person's Order</h2>  
         <div class="form-row">  
@@ -344,7 +342,6 @@
         </div>
     </div>  
 
-    <!-- Current Active Orders Table -->  
     <h2>Active Logged Orders</h2>  
     <div class="table-wrapper">
         <table id="ordersTable">  
@@ -359,7 +356,6 @@
         </table>  
     </div>
 
-    <!-- Calculated Total Summary -->  
     <h2>Overall Item Totals Summary</h2>  
     <div class="table-wrapper">
         <table id="summaryTable">  
@@ -373,7 +369,6 @@
         </table>  
     </div>
 
-    <!-- Active Payment Tracker Directory -->
     <h2>Payment Tracker Directory (Active)</h2>
     <div class="table-wrapper">
         <table id="paymentTable">
@@ -394,11 +389,9 @@
     <button class="btn-restore" onclick="restoreLatestArchive()">Edit Last Archived Day</button>
     <button class="btn-print" onclick="generatePrintView()">Generate Printable Order Summary</button>
 
-    <!-- ARCHIVED ORDERS SECTION -->
     <div class="archive-section" id="archiveContainer">
         <h2>Archived Past Orders & Pending Payments</h2>
         
-        <!-- Filter Selector for Archive Month -->
         <div class="archive-filter-bar">
             <label for="monthFilter">Select Archive Month:</label>
             <select id="monthFilter" onchange="renderTables(false)">
@@ -418,7 +411,6 @@
     </div>
 </div>  
 
-<!-- PRINTABLE TEMPLATE -->  
 <div id="print-area">  
     <div class="print-page-1">
         <div>
@@ -521,6 +513,27 @@
             : totalValue;
         
         return `${totalDisplay} (${wholeCount} whole, ${halfCount} half)`;
+    }
+
+    function calculatePieceBreakdown(itemName, orderLogArray) {
+        let totalQty = 0;
+        let qtyCounts = {};
+
+        orderLogArray.forEach(entry => {
+            entry.items.forEach(i => {
+                if (i.item.toLowerCase() === itemName.toLowerCase()) {
+                    totalQty += i.qty;
+                    qtyCounts[i.qty] = (qtyCounts[i.qty] || 0) + 1;
+                }
+            });
+        });
+
+        const sortedQtys = Object.keys(qtyCounts)
+            .map(Number)
+            .sort((a, b) => b - a);
+
+        const breakdownParts = sortedQtys.map(qty => `${qtyCounts[qty]}x${qty}`);
+        return `${totalQty} (${breakdownParts.join(', ')})`;
     }
 
     function getFormattedDate(dateString) {
@@ -786,7 +799,6 @@
             return;
         }
 
-        // Only warn if there are active orders present
         if (orderLog.length > 0) {
             const proceed = confirm('Warning: You currently have active logged orders. Restoring the latest archived day will overwrite your active orders. Do you wish to proceed?');
             if (!proceed) {
@@ -794,10 +806,8 @@
             }
         }
 
-        // Target the most recent archive entry (first element in archivedLogs)
         const latestArchive = archivedLogs[0];
 
-        // Load archived data into active fields without deleting from DB
         document.getElementById('orderDate').value = latestArchive.dateKey;
         orderLog = JSON.parse(JSON.stringify(latestArchive.orders));
 
@@ -918,14 +928,20 @@
   
         Object.keys(totals).forEach(item => {  
             let tr = document.createElement('tr');  
-            tr.innerHTML = `<td>${item}</td><td><strong>${formatQuantity(totals[item])}</strong></td>`;  
+            const unitPrice = availableMenu[item.toLowerCase()] || 0;
+            let displayValue = formatQuantity(totals[item]);
+            
+            if (unitPrice > 0 && unitPrice <= 25) {
+                displayValue = calculatePieceBreakdown(item, orderLog);
+            }
+
+            tr.innerHTML = `<td>${item}</td><td><strong>${displayValue}</strong></td>`;  
             summaryBody.appendChild(tr);  
         });  
 
         populateMonthFilter();
         const selectedMonth = document.getElementById('monthFilter').value || 'ALL';
 
-        // Render Archived Logs
         const archiveListDiv = document.getElementById('archiveList');
         archiveListDiv.innerHTML = '';
         
@@ -937,7 +953,7 @@
             archivedLogs.forEach((group, gIdx) => {
                 const groupMonth = (group.dateKey || '').substring(0, 7);
                 if (selectedMonth !== 'ALL' && groupMonth !== selectedMonth) {
-                    return; // Skip if filtered out
+                    return;
                 }
 
                 visibleGroups.push(group);
@@ -1046,7 +1062,14 @@
         
         Object.keys(totals).forEach(item => {
             let tr = document.createElement('tr');
-            tr.innerHTML = `<td style="border:1px solid #000; padding:6px;">${item}</td><td style="border:1px solid #000; padding:6px;"><strong>${formatQuantity(totals[item])}</strong></td>`;
+            const unitPrice = availableMenu[item.toLowerCase()] || 0;
+            let displayValue = formatQuantity(totals[item]);
+
+            if (unitPrice > 0 && unitPrice <= 25) {
+                displayValue = calculatePieceBreakdown(item, orderLog);
+            }
+
+            tr.innerHTML = `<td style="border:1px solid #000; padding:6px;">${item}</td><td style="border:1px solid #000; padding:6px;"><strong>${displayValue}</strong></td>`;
             printSummaryBody.appendChild(tr);
         });
 
@@ -1064,7 +1087,6 @@
     updateMenuOptions(false);
 </script>
 
-<!-- FIREBASE REALTIME DATABASE INTEGRATION -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getDatabase, ref, set, remove, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
@@ -1097,7 +1119,7 @@
 
     window.saveArchiveToDatabase = function(archiveGroup) {
         const rawDate = archiveGroup.dateKey || document.getElementById('orderDate').value || new Date().toISOString().split('T')[0];
-        const monthFolder = rawDate.substring(0, 7); // e.g. "2026-08"
+        const monthFolder = rawDate.substring(0, 7);
         
         const dayRef = ref(db, `archivedDaysHistory/${monthFolder}/${rawDate}`);
         set(dayRef, archiveGroup);
@@ -1132,19 +1154,16 @@
         const data = snapshot.val();
         archivedLogs = [];
         if (data) {
-            // Sort outer keys (months or legacy dates) descending
             const sortedKeys = Object.keys(data).sort((a, b) => b.localeCompare(a));
             
             sortedKeys.forEach(key => {
                 const item = data[key];
-                // If it's a month subfolder (contains day objects)
                 if (item && typeof item === 'object' && !item.orders) {
                     const subKeys = Object.keys(item).sort((a, b) => b.localeCompare(a));
                     subKeys.forEach(subKey => {
                         archivedLogs.push(item[subKey]);
                     });
                 } else {
-                    // Fallback for legacy flat archive records
                     archivedLogs.push(item);
                 }
             });
