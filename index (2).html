@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Order & Payment Tracker</title>
+<style>
+:root {
+    --ink: #2c3e50;
+    --muted: #5f6f7d;
+    --accent: #b9540b;
+    --bg: #f3f5f7;
+    --card: #ffffff;
+    --line: #d9dfe4;
+    --cash: #1c7c45;
+    --gcash: #1f6ea8;
+    --unpaid: #c0392b;
+    --nav-h: 60px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.4;
+    background: var(--bg);
+    color: var(--ink);
+    padding-bottom: calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #f0a35e; outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.2rem; }
+h2 { font-size: 1.1rem; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 14px; }
+
+header { background: var(--ink); color: #fff; padding: 12px 0; }
+.head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sync { font-size: .85rem; display: flex; align-items: center; gap: 6px; }
+.sync::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #f1c40f; }
+.sync.ok::before { background: #2ecc71; }
+.sync.bad::before { background: #ff7566; }
+.date-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.date-row input { background: #fff; color: var(--ink); border: 0; border-radius: 6px; padding: 8px 10px; min-height: 42px; }
+.date-row span { font-size: .9rem; }
+.signed-out main, .signed-out nav, .signed-out .date-row, .signed-out .owe-btn, .signed-out .sync, .signed-out #account { display: none !important; }
+body:not(.signed-out) #login { display: none; }
+#login { max-width: 420px; margin: 40px auto 0; text-align: center; }
+#login .btn { margin-top: 16px; }
+#account { text-align: center; margin-top: 28px; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+#account .btn { margin-left: 8px; }
+.owe-btn { width: 100%; min-height: 44px; margin-top: 10px; padding: 8px 12px; border: 1px solid #8fa1b1; border-radius: 6px; background: transparent; color: #fff; font-weight: 600; }
+.owe-person { margin-top: 18px; }
+.owe-person .row-top { font-size: 1.05rem; margin-bottom: 6px; }
+.owe-person .rows .row-top { font-size: 1rem; margin: 0; }
+.owe-close { position: sticky; bottom: -18px; background: #fff; margin: 16px -18px -18px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.notice { background: #fdecea; color: #8e2419; padding: 10px 14px; border-radius: 8px; margin-top: 14px; }
+
+nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5; padding-bottom: env(safe-area-inset-bottom); }
+nav div { max-width: 860px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+nav button { height: var(--nav-h); border: 0; border-top: 3px solid transparent; background: none; font-size: .9rem; color: var(--muted); padding: 0 2px; }
+nav button[aria-current="page"] { color: var(--ink); font-weight: 700; border-top-color: var(--accent); }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-top: 14px; }
+.title-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.section-title { margin: 22px 0 8px; }
+label.field { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 4px; }
+input[type=text], input[type=number], select, textarea { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid #b9c3cb; border-radius: 6px; background: #fff; }
+.hint { color: var(--muted); font-size: .88rem; }
+.warn { color: var(--accent); font-size: .9rem; margin-top: 6px; }
+
+.btn { min-height: 44px; padding: 9px 16px; border-radius: 6px; border: 1px solid #b9c3cb; background: #fff; font-weight: 600; }
+.btn.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn.danger { color: var(--unpaid); }
+.btn.wide { width: 100%; }
+
+.menu-list { margin-top: 12px; display: grid; grid-template-columns: 1fr; column-gap: 28px; }
+.menu-item { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 6px 0; min-width: 0; }
+.menu-item .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.menu-item .what small { display: block; color: var(--muted); }
+.menu-item.on .what strong { color: var(--accent); }
+.step { width: 42px; height: 42px; border: 1px solid #b9c3cb; border-radius: 6px; background: #fff; font-size: 1.15rem; font-weight: 600; padding: 0; flex: none; }
+.qty { min-width: 44px; text-align: center; font-weight: 700; flex: none; }
+.menu-item:not(.on) .qty { color: #8a97a2; font-weight: 400; }
+.savebar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); margin: 0 -14px -14px; padding: 10px 14px; border-radius: 0 0 10px 10px; display: flex; align-items: center; gap: 8px; }
+.savebar .sum { flex: 1; font-weight: 700; font-size: 1.15rem; }
+
+.rows { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.row { padding: 12px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.row-top > div { min-width: 0; overflow-wrap: anywhere; }
+.row .amount { font-weight: 700; white-space: nowrap; }
+.row .acts { display: flex; gap: 8px; margin-top: 8px; }
+.empty { padding: 22px 14px; text-align: center; color: var(--muted); }
+.kitchen .row { display: flex; justify-content: space-between; gap: 16px; font-size: 1.1rem; }
+.kitchen .row span { overflow-wrap: anywhere; }
+.kitchen .row strong { text-align: right; }
+
+.stats { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.stats > div { padding: 12px 14px; }
+.stats > div + div { border-left: 1px solid var(--line); }
+.stats strong { display: block; font-size: 1.3rem; }
+.c-paid { color: var(--cash); }
+.c-unpaid { color: var(--unpaid); }
+
+.seg { display: flex; border: 1px solid #b9c3cb; border-radius: 6px; overflow: hidden; }
+.seg button { flex: 1; min-height: 42px; border: 0; border-left: 1px solid #b9c3cb; background: #fff; padding: 0 12px; }
+.seg button:first-child { border-left: 0; }
+.seg button:focus-visible { outline-offset: -3px; }
+.seg button[aria-pressed=true] { color: #fff; font-weight: 700; background: var(--ink); }
+.seg button.cash[aria-pressed=true] { background: var(--cash); }
+.seg button.gcash[aria-pressed=true] { background: var(--gcash); }
+.seg button.unpaid[aria-pressed=true] { background: var(--unpaid); }
+.pay { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.pay .seg { flex: 1 1 230px; }
+.peso { display: flex; align-items: center; gap: 5px; flex: 0 1 130px; }
+.peso input { font-weight: 700; min-width: 0; }
+
+.filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.filters select { flex: 1 1 170px; width: auto; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.check input { width: 20px; height: 20px; }
+details.day { background: #fff; border: 1px solid var(--line); border-radius: 10px; margin-top: 10px; }
+details.day > summary { padding: 13px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; list-style: none; }
+details.day > summary::-webkit-details-marker { display: none; }
+details.day > summary small { display: block; }
+details.day > summary .go { text-align: right; white-space: nowrap; }
+details.day[open] > summary { border-bottom: 1px solid var(--line); }
+.day-foot { padding: 14px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+dialog { border: 0; border-radius: 12px; padding: 18px; width: min(480px, calc(100vw - 24px)); max-height: 88vh; color: var(--ink); }
+dialog::backdrop { background: rgba(20, 30, 40, .55); }
+.dlg-acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.menu-edit { display: grid; grid-template-columns: 1fr 92px 44px; gap: 8px; margin-top: 8px; }
+.menu-edit .step { width: 44px; height: 44px; }
+
+#toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + 74px + env(safe-area-inset-bottom)); z-index: 9; display: flex; justify-content: center; pointer-events: none; }
+dialog #toast { bottom: auto; top: 10px; }
+#toast > div { background: #1c2935; color: #fff; border-radius: 8px; padding: 11px 16px; display: flex; gap: 16px; align-items: center; max-width: 480px; pointer-events: auto; }
+#toast button { background: none; border: 0; color: #ffc38f; font-weight: 700; padding: 6px; }
+
+@media (min-width: 640px) {
+    .menu-list { grid-template-columns: 1fr 1fr; }
+    h1 { font-size: 1.4rem; }
+}
+
+#print-area { display: none; }
+#print-area table { width: 100%; border-collapse: collapse; }
+#print-area th, #print-area td { border: 1px solid #000; padding: 6px; text-align: left; font-size: .9rem; }
+#print-area th { background: #eee; }
+#print-area h2, #print-area .printDateHeading { text-align: center; }
+#print-area .printDateHeading { margin: 5px 0 12px; }
+#print-area h4 { margin: 0 0 8px; }
+#print-area hr { border: 1px solid #000; margin: 0 0 20px; }
+@media print {
+    @page { size: letter; margin: .5in; }
+    .no-print { display: none !important; }
+    body { background: #fff; color: #000; padding: 0; }
+    #print-area { display: block; }
+    .print-page-1 { position: relative; min-height: 9.8in; }
+    .bottom-section { position: absolute; bottom: 0; left: 0; right: 0; }
+    .print-page-break { break-before: page; }
+}
+</style>
+</head>
+<body class="signed-out">
+<div class="no-print">
+    <header>
+        <div class="wrap">
+            <div class="head-row">
+                <h1>Order Summary</h1>
+                <span class="sync" id="sync" role="status">Connecting…</span>
+            </div>
+            <div class="date-row">
+                <input type="date" id="orderDate" aria-label="Order date">
+                <span id="dateText"></span>
+            </div>
+            <button class="owe-btn" id="oweBtn" data-act="open-owe">Who hasn't paid</button>
+        </div>
+    </header>
+
+    <div class="wrap"><div class="card" id="login">
+        <h2>Sign in to see your orders</h2>
+        <p class="hint" id="loginText" style="margin-top:6px">Checking your sign-in…</p>
+        <button class="btn main wide" id="loginBtn" data-act="sign-in" hidden>Sign in with Google</button>
+        <p class="warn" id="loginError" role="alert" hidden></p>
+    </div></div>
+
+    <main class="wrap">
+        <p class="notice" id="notice" role="alert" hidden></p>
+
+        <!-- ORDERS -->
+        <section id="tab-orders">
+            <form class="card" id="orderForm" autocomplete="off">
+                <div class="title-row">
+                    <h2 id="formTitle">New order</h2>
+                    <button type="button" class="btn" data-act="open-menu">Edit menu</button>
+                </div>
+                <label class="field" for="personName">Name</label>
+                <input type="text" id="personName" list="knownNames" placeholder="e.g. Austin">
+                <datalist id="knownNames"></datalist>
+                <p class="warn" id="dupHint" hidden></p>
+                <div class="menu-list" id="menuList"></div>
+                <div class="savebar">
+                    <span class="sum" id="draftTotal">₱0.00</span>
+                    <button type="button" class="btn" id="cancelEdit" data-act="cancel-edit" hidden>Cancel</button>
+                    <button type="submit" class="btn main" id="saveOrder">Save order</button>
+                </div>
+            </form>
+            <h2 class="section-title" id="ordersTitle">Orders</h2>
+            <div class="rows" id="ordersList"></div>
+        </section>
+
+        <!-- KITCHEN -->
+        <section id="tab-kitchen" hidden>
+            <h2 class="section-title">Total needed</h2>
+            <div class="rows kitchen" id="kitchenList"></div>
+            <button class="btn dark wide" style="margin-top:14px" data-act="print">Print order summary</button>
+        </section>
+
+        <!-- PAYMENTS -->
+        <section id="tab-payments" hidden>
+            <div class="stats" id="payStats"></div>
+            <div class="seg" style="margin:14px 0">
+                <button data-act="pay-filter" data-v="all" aria-pressed="true">Everyone</button>
+                <button data-act="pay-filter" data-v="unpaid" aria-pressed="false">Unpaid only</button>
+            </div>
+            <div class="rows" id="payList"></div>
+            <button class="btn dark wide" style="margin-top:14px" id="archiveBtn" data-act="archive">Archive and start new day</button>
+            <p class="warn" id="archiveHint" hidden></p>
+        </section>
+
+        <!-- HISTORY -->
+        <section id="tab-history" hidden>
+            <div class="filters" style="margin-top:14px">
+                <select id="monthFilter" aria-label="Month"></select>
+                <label class="check"><input type="checkbox" id="unpaidDays"> Only days with unpaid</label>
+            </div>
+            <div class="stats" id="histStats"></div>
+            <div id="oweBox"></div>
+            <h2 class="section-title">Archived days</h2>
+            <div id="historyList"></div>
+        </section>
+    </main>
+    <p class="wrap" id="account"><span id="accountText"></span><button class="btn" data-act="sign-out">Sign out</button></p>
+
+    <nav aria-label="Sections"><div>
+        <button data-act="tab" data-v="orders" aria-current="page">Orders</button>
+        <button data-act="tab" data-v="kitchen">Kitchen</button>
+        <button data-act="tab" data-v="payments">Payments</button>
+        <button data-act="tab" data-v="history">History</button>
+    </div></nav>
+
+    <dialog id="menuDlg" aria-labelledby="menuDlgTitle">
+        <h2 id="menuDlgTitle">Menu and prices</h2>
+        <p class="hint">Orders already saved keep their old price.</p>
+        <div id="menuRows"></div>
+        <button class="btn wide" style="margin-top:10px" data-act="menu-add">Add item</button>
+        <details style="margin-top:14px">
+            <summary>Paste the menu as text</summary>
+            <textarea id="menuText" rows="4" style="margin-top:8px" aria-label="Menu as text" placeholder="palabok:50, thigh:80, rice:15"></textarea>
+        </details>
+        <div class="dlg-acts">
+            <button class="btn" data-act="close-dlg">Cancel</button>
+            <button class="btn main" data-act="menu-save">Save menu</button>
+        </div>
+    </dialog>
+
+    <dialog id="archiveDlg" aria-labelledby="archiveDlgTitle">
+        <h2 id="archiveDlgTitle">Archive this day?</h2>
+        <p id="archiveText" style="margin-top:8px"></p>
+        <div class="dlg-acts">
+            <button class="btn" data-act="close-dlg">Cancel</button>
+            <button class="btn main" data-act="archive-yes">Archive day</button>
+        </div>
+    </dialog>
+
+    <dialog id="oweDlg" aria-labelledby="oweTitle">
+        <h2 id="oweTitle">Who hasn't paid</h2>
+        <div id="oweList"></div>
+        <div class="owe-close"><button class="btn wide" data-act="close-dlg">Close</button></div>
+    </dialog>
+
+    <div id="toast" role="status"></div>
+</div>
+
+<!-- PRINTABLE TEMPLATE -->
+<div id="print-area">
+    <div class="print-page-1">
+        <h2>ORDER SUMMARY</h2>
+        <p class="printDateHeading"></p>
+        <hr>
+        <div class="bottom-section">
+            <h4>1. Total Menu Items Needed (Kitchen Summary)</h4>
+            <table>
+                <thead><tr><th>Item Name</th><th>Total Quantity</th></tr></thead>
+                <tbody id="printSummary"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="print-page-break">
+        <h2>ORDER DETAILS BREAKDOWN</h2>
+        <p class="printDateHeading"></p>
+        <hr>
+        <h4>2. Order Details Breakdown</h4>
+        <table>
+            <thead><tr><th style="width:30%">Name</th><th>Order Details</th></tr></thead>
+            <tbody id="printOrders"></tbody>
+        </table>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, update, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyCteao4i_S-uA6wpfoDIj7BFwuPwJHEmGY",
+    authDomain: "lunch-reserve-10dd8.firebaseapp.com",
+    databaseURL: "https://lunch-reserve-10dd8-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "lunch-reserve-10dd8",
+    storageBucket: "lunch-reserve-10dd8.firebasestorage.app",
+    messagingSenderId: "613747529032",
+    appId: "1:613747529032:web:8e3cbd16c0ed3d91e38f7d",
+    measurementId: "G-YTD8KTHR4M"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+
+const DEFAULT_MENU = "palabok:50, thigh:80, porkchop:90, laing:40, lumpia:15, rice:15, sopas:35, champ:35, bangus:100, spag:50, tinola:80, shanghai:15";
+const ACTIVE = 'activeOrdersState';
+const ARCHIVE = 'archivedDaysHistory';
+
+/* ---------- State ---------- */
+let orders = [];            // active orders, each with a _key used to find it again
+let menuText = DEFAULT_MENU;
+let menu = parseMenu(menuText);
+let days = [];              // archived days, newest first
+let activeLoaded = false, archiveLoaded = false, connected = false, saving = 0;
+let draft = new Map();      // item -> { whole, half }
+let editing = null;         // { key, signature }
+let payFilter = 'all';
+const openDays = new Set();
+
+const $ = id => document.getElementById(id);
+
+/* ---------- Helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toList = v => v ? Object.values(v).filter(x => x !== null && x !== undefined) : [];
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const normName = s => String(s || '').trim().toLowerCase();
+const isPaid = o => !!o.paymentStatus && o.paymentStatus !== 'UNPAID';
+
+function amount(v) {
+    if (typeof v === 'number') return v;
+    return parseFloat(String(v || '').replace(/[^0-9.-]/g, '')) || 0;
+}
+const money = v => amount(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sumOf = list => list.reduce((s, o) => s + amount(o.customTotal), 0);
+
+function isoDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const today = () => isoDate(new Date());
+function dateFromIso(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function longDate(s) {
+    if (!s) return '';
+    const d = dateFromIso(s);
+    return `${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} (${d.toLocaleDateString('en-US', { weekday: 'long' })})`;
+}
+
+function parseMenu(text) {
+    const m = new Map();
+    String(text).split(/[,\n]/).forEach(entry => {
+        const parts = entry.split(':');
+        const name = parts[0].trim().toLowerCase();
+        if (parts.length === 2 && name) m.set(name, parseFloat(parts[1].replace(/[^0-9.]/g, '')) || 0);
+    });
+    return m;
+}
+
+/* Whole and half portions are kept apart, so two half rice stays two half rice. */
+function portions(items) {
+    const m = new Map();
+    toList(items).forEach(({ item, qty }) => {
+        const p = m.get(item) || { whole: 0, half: 0 };
+        const q = Number(qty) || 0;
+        if (q % 1 === 0.5) { p.whole += Math.floor(q); p.half += 1; } else p.whole += q;
+        m.set(item, p);
+    });
+    return m;
+}
+function portionWords({ whole, half }) {
+    if (!half) return String(whole);
+    if (!whole) return half === 1 ? 'half' : `${half} half`;
+    return half === 1 ? `${whole} and a half` : `${whole} and ${half} half`;
+}
+function portionShort({ whole, half }) {
+    if (!half) return String(whole);
+    const h = half === 1 ? '½' : `${half}×½`;
+    return whole ? (half === 1 ? `${whole}½` : `${whole}+${h}`) : h;
+}
+const describe = items => [...portions(items)].map(([n, p]) => `${portionWords(p)} ${n}`).join(', ');
+function draftItems() {
+    const out = [];
+    draft.forEach((p, item) => {
+        if (p.whole) out.push({ item, qty: p.whole });
+        for (let i = 0; i < p.half; i++) out.push({ item, qty: 0.5 });
+    });
+    return out;
+}
+const signature = items => JSON.stringify([...portions(items)].map(([n, p]) => [n, p.whole, p.half]).sort());
+const priceOf = items => items.reduce((s, i) => s + i.qty * (menu.get(i.item) || 0), 0);
+
+/* Orders saved by the old version have no id, so build a key from their contents. */
+function keysOf(list) {
+    const seen = {};
+    return list.map(o => {
+        if (o.id) return o.id;
+        const base = 'old|' + o.name + '|' + toList(o.items).map(i => i.item + 'x' + i.qty).join(',');
+        seen[base] = (seen[base] || 0) + 1;
+        return base + '|' + seen[base];
+    });
+}
+
+function kitchenTotals() {
+    const totals = new Map();
+    let rice = false, whole = 0, half = 0;
+    orders.forEach(o => toList(o.items).forEach(({ item, qty }) => {
+        const n = String(item).toLowerCase();
+        if (!n.includes('rice')) { totals.set(item, (totals.get(item) || 0) + qty); return; }
+        rice = true;
+        if (n.includes('half') || qty === 0.5) half += qty === 0.5 ? 1 : qty;
+        else { whole += Math.floor(qty); if (qty % 1 === 0.5) half += 1; }
+    }));
+    const rows = [];
+    if (rice) {
+        const t = whole + half * 0.5, f = Math.floor(t);
+        rows.push(['rice', `${t % 1 === 0.5 ? (f || '') + '½' : t} (${whole} whole, ${half} half)`]);
+    }
+    totals.forEach((q, item) => {
+        const f = Math.floor(q);
+        rows.push([item, q % 1 === 0.5 ? (f ? `${f} and a half` : 'half') : String(q)]);
+    });
+    return rows;
+}
+
+/* ---------- Messages ---------- */
+let toastTimer;
+function toast(msg, undo) {
+    clearTimeout(toastTimer);
+    (document.querySelector('dialog[open]') || document.querySelector('.no-print')).append($('toast'));   // stay visible above an open window
+    $('toast').innerHTML = `<div><span>${esc(msg)}</span></div>`;
+    if (undo) {
+        const b = document.createElement('button');
+        b.textContent = 'Undo';
+        b.onclick = () => { $('toast').innerHTML = ''; undo(); };
+        $('toast').firstChild.append(b);
+    }
+    toastTimer = setTimeout(() => { $('toast').innerHTML = ''; }, undo ? 8000 : 4500);
+}
+function showSync() {
+    const el = $('sync');
+    const loaded = activeLoaded && archiveLoaded;
+    el.className = 'sync' + (connected && loaded && !saving ? ' ok' : loaded && !connected ? ' bad' : '');
+    el.textContent = !loaded ? 'Connecting…' : !connected ? 'Offline' : saving ? 'Saving…' : 'Saved';
+    if (loaded && !connected && saving) {
+        el.textContent = 'Offline, not saved yet';
+    }
+}
+function fail(err) {
+    console.error(err);
+    const denied = /permission/i.test(String(err && (err.code || err.message)));
+    toast(denied ? 'Not saved. Firebase rules blocked this change.' : 'Not saved. Check your connection and try again.');
+}
+function canSave() {
+    if (activeLoaded && archiveLoaded) return true;
+    toast('Still loading your orders. Try again in a moment.');
+    return false;
+}
+
+/* ---------- Saving ---------- */
+async function track(promise) {
+    saving++; showSync();
+    try { return await promise; } finally { saving--; showSync(); }
+}
+/* Changes one order at a time on the newest copy, so two phones don't erase each other's work. */
+async function changeOrders(fn) {
+    if (!canSave()) return false;
+    try {
+        const res = await track(runTransaction(ref(db, `${ACTIVE}/orderLog`), cur => {
+            const list = toList(cur);
+            return fn(list, keysOf(list));
+        }));
+        if (!res.committed) toast('That order was changed or removed on another device.');
+        return res.committed;
+    } catch (e) { fail(e); return false; }
+}
+async function changeOne(key, edit) {   // gives back the order's id once saved
+    let id;
+    const ok = await changeOrders((list, keys) => {
+        const i = keys.indexOf(key);
+        if (i < 0) return undefined;
+        list[i] = { ...list[i], ...edit(list[i]) };
+        id = list[i].id ||= newId();
+        return list;
+    });
+    return ok && id;
+}
+async function savePaths(changes) {
+    if (!canSave()) return false;
+    try { await track(update(ref(db), changes)); return true; } catch (e) { fail(e); return false; }
+}
+
+/* ---------- Drawing ---------- */
+/* Wait while someone is typing in a list or pressing a button, so nothing jumps under them. */
+let pointerDown = false, needsRender = false;
+function typingInList() {
+    const a = document.activeElement;
+    return a && a.matches('input[data-live]');
+}
+function render() {
+    if (pointerDown || typingInList()) { needsRender = true; return; }
+    needsRender = false;
+    const fk = document.activeElement?.dataset?.fk;
+    drawOrders(); drawKitchen(); drawPayments(); drawHistory(); drawOwe(); drawNames(); drawDate(); showSync();
+    if (fk) document.querySelector(`[data-fk="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });
+}
+const flush = () => setTimeout(() => { if (needsRender) render(); }, 60);
+addEventListener('pointerdown', () => { pointerDown = true; }, true);
+['pointerup', 'pointercancel'].forEach(t => addEventListener(t, () => { pointerDown = false; flush(); }, true));
+addEventListener('focusout', flush);
+
+function drawDate() {
+    const v = $('orderDate').value;
+    $('dateText').textContent = v ? dateFromIso(v).toLocaleDateString('en-US', { weekday: 'long' }) + (v === today() ? ', today' : '') : '';
+}
+
+function drawMenu() {
+    const names = [...menu.keys()];
+    draft.forEach((_, n) => { if (!menu.has(n)) names.push(n); });
+    $('menuList').innerHTML = names.map(n => {
+        const p = draft.get(n), on = p && (p.whole || p.half);
+        return `<div class="menu-item ${on ? 'on' : ''}">
+            <span class="what"><strong>${esc(n)}</strong><small>${menu.has(n) ? '₱' + money(menu.get(n)) : 'Not on the menu now'}</small></span>
+            <button type="button" class="step" data-act="less" data-item="${esc(n)}" data-fk="less-${esc(n)}" aria-label="Less ${esc(n)}" ${on ? '' : 'disabled'}>−</button>
+            <span class="qty">${on ? portionShort(p) : '0'}</span>
+            <button type="button" class="step" data-act="more" data-item="${esc(n)}" data-fk="more-${esc(n)}" aria-label="Add one ${esc(n)}">+</button>
+            <button type="button" class="step" data-act="half" data-item="${esc(n)}" data-fk="half-${esc(n)}" aria-label="Add half ${esc(n)}">½</button>
+        </div>`;
+    }).join('') || '<p class="empty">The menu is empty. Tap Edit menu to add items.</p>';
+    $('draftTotal').textContent = '₱' + money(priceOf(draftItems()));
+}
+function redrawMenu() {
+    const fk = document.activeElement?.dataset?.fk;
+    drawMenu();
+    if (fk) document.querySelector(`[data-fk="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });
+}
+
+function drawNames() {
+    const names = new Map();
+    [...orders, ...days.flatMap(d => d.orders)].forEach(o => { const k = normName(o.name); if (k && !names.has(k)) names.set(k, String(o.name).trim()); });
+    $('knownNames').innerHTML = [...names.values()].sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}"></option>`).join('');
+    drawDup();
+}
+function drawDup() {
+    const n = normName($('personName').value);
+    const dup = n && orders.find(o => normName(o.name) === n && o._key !== editing?.key);
+    $('dupHint').hidden = !dup;
+    if (dup) $('dupHint').textContent = `${dup.name} already has an order today. Saving adds a second one.`;
+}
+
+function drawOrders() {
+    $('ordersTitle').textContent = orders.length ? `Orders (${orders.length})` : 'Orders';
+    $('ordersList').innerHTML = !activeLoaded ? '<p class="empty">Loading orders…</p>' : orders.map(o => `<div class="row">
+        <div class="row-top"><div><strong>${esc(o.name)}</strong><br>${esc(describe(o.items))}</div><span class="amount">₱${money(o.customTotal)}</span></div>
+        <div class="acts">
+            <button class="btn" data-act="edit" data-key="${esc(o._key)}">Edit</button>
+            <button class="btn danger" data-act="remove" data-key="${esc(o._key)}">Remove</button>
+        </div></div>`).join('') || '<p class="empty">No orders yet. Add the first one above.</p>';
+}
+
+function drawKitchen() {
+    $('kitchenList').innerHTML = kitchenTotals().map(([n, q]) => `<div class="row"><span>${esc(n)}</span><strong>${esc(q)}</strong></div>`).join('')
+        || '<p class="empty">Totals appear here once there are orders.</p>';
+}
+
+function payRow(o, where, id, withItems = true) {
+    const st = o.paymentStatus || 'UNPAID';
+    const b = (v, cls, text) => `<button class="${cls}" data-act="pay" data-where="${where}" data-key="${esc(id)}" data-v="${v}" data-fk="${esc(where + id + v)}" aria-pressed="${st === v}">${text}</button>`;
+    return `<div class="row">
+        <div class="row-top"><div><strong>${esc(o.name)}</strong>${withItems ? `<br><span class="hint">${esc(describe(o.items))}</span>` : ''}</div>
+        <span class="hint">${isPaid(o) && o.paidTimeStamp ? 'Paid ' + esc(o.paidTimeStamp) : ''}</span></div>
+        <div class="pay">
+            <label class="peso">₱<input type="text" inputmode="decimal" data-live data-field="subtotal" data-where="${where}" data-key="${esc(id)}" value="${money(o.customTotal)}" aria-label="Subtotal for ${esc(o.name)}"></label>
+            <div class="seg" role="group" aria-label="Payment for ${esc(o.name)}">${b('UNPAID', 'unpaid', 'Unpaid')}${b('PAID (CASH)', 'cash', 'Cash')}${b('PAID (GCASH)', 'gcash', 'GCash')}</div>
+        </div></div>`;
+}
+function stats(el, a, av, b, bv) {
+    el.innerHTML = `<div>${a}<strong>${av}</strong></div><div>${b}<strong class="c-unpaid">${bv}</strong></div>`;
+}
+function drawPayments() {
+    const unpaid = orders.filter(o => !isPaid(o));
+    stats($('payStats'), 'Collected', `<span class="c-paid">₱${money(sumOf(orders.filter(isPaid)))}</span>`, `Unpaid (${unpaid.length})`, '₱' + money(sumOf(unpaid)));
+    const list = payFilter === 'unpaid' ? unpaid : orders;
+    $('payList').innerHTML = list.map(o => payRow(o, 'today', o._key)).join('')
+        || `<p class="empty">${orders.length ? 'Everyone has paid.' : 'No orders yet.'}</p>`;
+    document.querySelectorAll('[data-act=pay-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === payFilter));
+    const date = $('orderDate').value, done = days.some(d => d.dateKey === date);
+    $('archiveBtn').disabled = !orders.length || done || !date;
+    $('archiveHint').hidden = !(done && orders.length);
+    $('archiveHint').textContent = 'This date is already archived. Change the order date at the top first.';
+}
+
+function drawHistory() {
+    const sel = $('monthFilter'), cur = sel.value || 'ALL';
+    const months = [...new Set(days.map(d => d.dateKey.slice(0, 7)).filter(m => m.length === 7))].sort().reverse();
+    sel.innerHTML = '<option value="ALL">All months</option>' + months.map(m =>
+        `<option value="${m}">${dateFromIso(m + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</option>`).join('');
+    sel.value = months.includes(cur) ? cur : 'ALL';
+
+    const inMonth = days.filter(d => sel.value === 'ALL' || d.dateKey.startsWith(sel.value));
+    const owed = inMonth.flatMap(d => d.orders.filter(o => !isPaid(o)));
+    stats($('histStats'), 'Total', '₱' + money(inMonth.reduce((s, d) => s + amount(d.dayTotal), 0)), 'Still unpaid', '₱' + money(sumOf(owed)));
+
+    const people = new Map();
+    owed.forEach(o => {
+        const p = people.get(normName(o.name)) || { name: o.name, total: 0, count: 0 };
+        p.total += amount(o.customTotal); p.count++;
+        people.set(normName(o.name), p);
+    });
+    $('oweBox').innerHTML = people.size ? `<h2 class="section-title">Who still owes</h2><div class="rows">${[...people.values()].sort((a, b) => b.total - a.total).map(p =>
+        `<div class="row"><div class="row-top"><div><strong>${esc(p.name)}</strong> <span class="hint">${p.count} unpaid ${p.count === 1 ? 'order' : 'orders'}</span></div><span class="amount c-unpaid">₱${money(p.total)}</span></div></div>`).join('')}</div>` : '';
+
+    const shown = $('unpaidDays').checked ? inMonth.filter(d => d.orders.some(o => !isPaid(o)) || openDays.has(d.path)) : inMonth;
+    $('historyList').innerHTML = !archiveLoaded ? '<p class="empty">Loading history…</p>' : shown.map(d => {
+        const u = d.orders.filter(o => !isPaid(o)).length, sum = sumOf(d.orders);
+        const differs = Math.abs(sum - amount(d.dayTotal)) > 0.004;
+        const p = esc(d.path);
+        return `<details class="day" data-path="${p}" ${openDays.has(d.path) ? 'open' : ''}>
+            <summary><span><strong>${esc(d.date || longDate(d.dateKey))}</strong><small class="hint">${d.orders.length} ${d.orders.length === 1 ? 'order' : 'orders'}</small></span>
+            <span class="go"><strong>₱${money(d.dayTotal)}</strong><small class="${u ? 'c-unpaid' : 'c-paid'}">${u ? u + ' unpaid' : 'All paid'}</small></span></summary>
+            <div>${d.orders.map(o => payRow(o, 'past', d.path + '/orders/' + o._k)).join('')}</div>
+            <div class="day-foot">
+                <div class="two">
+                    <label><span class="field">GCash note 1</span><input type="text" data-live data-field="gcashRef1" data-key="${p}" value="${esc(d.gcashRef1)}"></label>
+                    <label><span class="field">GCash note 2</span><input type="text" data-live data-field="gcashRef2" data-key="${p}" value="${esc(d.gcashRef2)}"></label>
+                </div>
+                <label><span class="field">Day total (₱)</span><input type="text" inputmode="decimal" data-live data-field="dayTotal" data-key="${p}" value="${money(d.dayTotal)}"></label>
+                ${differs ? `<div class="warn" style="margin:0">The orders add up to ₱${money(sum)}. <button class="btn" data-act="use-sum" data-key="${p}" data-v="${money(sum)}">Use this total</button></div>` : ''}
+            </div></details>`;
+    }).join('') || `<p class="empty">${days.length ? 'No days match this filter.' : 'No archived days yet.'}</p>`;
+}
+
+/* Every unpaid order, today's and archived, grouped by person */
+function drawOwe() {
+    const loaded = activeLoaded && archiveLoaded, date = $('orderDate').value;
+    const all = [
+        ...days.flatMap(d => d.orders.map(o => ({ o, date: d.dateKey, label: d.date, where: 'past', key: `${d.path}/orders/${o._k}` }))),
+        ...orders.map(o => ({ o, date, where: 'today', key: o._key }))
+    ].filter(x => !isPaid(x.o)).sort((a, b) => a.date.localeCompare(b.date));
+    const people = new Map();
+    all.forEach(x => {
+        const n = normName(x.o.name);
+        if (!people.has(n)) people.set(n, { name: String(x.o.name).trim(), list: [], total: 0 });
+        const p = people.get(n);
+        p.list.push(x); p.total += amount(x.o.customTotal);
+    });
+    const total = '₱' + money(sumOf(all.map(x => x.o)));
+    $('oweBtn').textContent = !loaded || !people.size ? "Who hasn't paid" : `Who hasn't paid: ${people.size} ${people.size === 1 ? 'person' : 'people'}, ${total}`;
+    if (!$('oweDlg').open) return;
+    const btn = (x, v, text) => `<button class="btn" data-act="owe-paid" data-where="${x.where}" data-key="${esc(x.key)}" data-name="${esc(x.o.name)}" data-v="${v}">${text}</button>`;
+    $('oweList').innerHTML = !loaded ? '<p class="empty">Loading orders…</p>' : !people.size ? '<p class="empty">Everyone has paid.</p>' :
+        `<p>Total unpaid: <strong class="c-unpaid">${total}</strong></p>` + [...people.values()].sort((a, b) => b.total - a.total).map(p => `<div class="owe-person">
+            <div class="row-top"><div><strong>${esc(p.name)}</strong></div><span class="amount c-unpaid">₱${money(p.total)}</span></div>
+            <div class="rows">${p.list.map(x => `<div class="row">
+                <div class="row-top"><div><strong>${esc(x.date ? longDate(x.date) : x.label)}</strong><br>${esc(describe(x.o.items))}</div><span class="amount">₱${money(x.o.customTotal)}</span></div>
+                <div class="acts">${btn(x, 'PAID (CASH)', 'Paid cash')}${btn(x, 'PAID (GCASH)', 'Paid GCash')}</div></div>`).join('')}</div></div>`).join('');
+}
+
+/* ---------- Order form ---------- */
+function resetForm() {
+    editing = null;
+    draft = new Map();
+    $('personName').value = '';
+    $('formTitle').textContent = 'New order';
+    $('saveOrder').textContent = 'Save order';
+    $('cancelEdit').hidden = true;
+    drawMenu(); drawDup();
+}
+$('personName').addEventListener('input', drawDup);
+$('orderForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('personName').value.trim(), items = draftItems();
+    if (!name) { toast('Enter the person\'s name.'); $('personName').focus(); return; }
+    if (!items.length) { toast('Tap + to add at least one item.'); return; }
+    if (!canSave()) return;
+
+    const was = { name: $('personName').value, draft, editing };
+    const total = money(priceOf(items));
+    let job, note = `Saved ${name}'s order.`;
+    if (editing) {
+        const changed = editing.signature !== signature(items);
+        const old = orders.find(o => o._key === editing.key);
+        const offMenu = items.some(i => !menu.has(i.item));
+        if (changed && offMenu) note = 'Saved. One item is not on the menu, so check the subtotal in Payments.';
+        else if (changed && old && isPaid(old) && money(old.customTotal) !== total) note = `Saved. ${name} already paid ₱${money(old.customTotal)}, and the new total is ₱${total}.`;
+        job = changeOne(editing.key, () => changed ? { name, items, customTotal: total } : { name });
+    } else {
+        const order = { id: newId(), name, items, customTotal: total, paymentStatus: 'UNPAID', paidTimeStamp: '' };
+        job = changeOrders(list => [...list.filter(o => o.id !== order.id), order]);
+    }
+    resetForm();
+    if (await job) toast(note);
+    else if (!$('personName').value && !draft.size) {   // put the order back so it isn't lost
+        draft = was.draft; $('personName').value = was.name;
+        drawMenu(); drawDup();
+    }
+});
+
+/* ---------- Menu editor ---------- */
+const menuRow = (n = '', p = '') => `<div class="menu-edit">
+    <input type="text" class="m-name" value="${esc(n)}" placeholder="Item" aria-label="Item name">
+    <input type="text" inputmode="decimal" class="m-price" value="${esc(p)}" placeholder="Price" aria-label="Price">
+    <button class="step" data-act="menu-del" aria-label="Remove item">×</button></div>`;
+const readMenu = () => [...document.querySelectorAll('.menu-edit')].map(r => [
+    r.querySelector('.m-name').value.replace(/[:,\n]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(),
+    r.querySelector('.m-price').value.trim()]).filter(([n]) => n);
+$('menuText').addEventListener('input', () => {
+    $('menuRows').innerHTML = [...parseMenu($('menuText').value)].map(([n, p]) => menuRow(n, p)).join('');
+});
+
+function setPaid(where, key, v) {
+    const stamp = v === 'UNPAID' ? '' : new Date().toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true, month: 'short', day: 'numeric' });
+    if (where === 'today') return changeOne(key, () => ({ paymentStatus: v, paidTimeStamp: stamp }));
+    return savePaths({ [key + '/paymentStatus']: v, [key + '/paidTimeStamp']: stamp });
+}
+
+/* ---------- Buttons ---------- */
+const actions = {
+    tab(b) {
+        document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== 'tab-' + b.dataset.v; });
+        document.querySelectorAll('nav button').forEach(n => n === b ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current'));
+        scrollTo(0, 0);
+    },
+    more(b) { const p = draft.get(b.dataset.item) || { whole: 0, half: 0 }; p.whole++; draft.set(b.dataset.item, p); redrawMenu(); },
+    half(b) { const p = draft.get(b.dataset.item) || { whole: 0, half: 0 }; p.half++; draft.set(b.dataset.item, p); redrawMenu(); },
+    less(b) {
+        const p = draft.get(b.dataset.item);
+        if (!p) return;
+        if (p.half) p.half--; else p.whole = Math.max(0, p.whole - 1);
+        if (!p.half && !p.whole && menu.has(b.dataset.item)) draft.delete(b.dataset.item);
+        redrawMenu();
+    },
+    edit(b) {
+        const o = orders.find(x => x._key === b.dataset.key);
+        if (!o) return;
+        editing = { key: o._key, signature: signature(o.items) };
+        draft = portions(o.items);
+        $('personName').value = o.name;
+        $('formTitle').textContent = `Edit ${o.name}'s order`;
+        $('saveOrder').textContent = 'Save changes';
+        $('cancelEdit').hidden = false;
+        drawMenu(); drawDup();
+        scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    'cancel-edit': resetForm,
+    async remove(b) {
+        const key = b.dataset.key, o = orders.find(x => x._key === key);
+        if (!o) return;
+        let gone, at;
+        const ok = await changeOrders((list, keys) => {
+            at = keys.indexOf(key);
+            if (at < 0) return undefined;
+            [gone] = list.splice(at, 1);
+            return list;
+        });
+        if (!ok) return;
+        if (editing?.key === key) resetForm();
+        toast(`Removed ${o.name}'s order.`, () => changeOrders(list => { list.splice(at, 0, gone); return list; }));
+    },
+    pay(b) {
+        if (b.getAttribute('aria-pressed') !== 'true') return setPaid(b.dataset.where, b.dataset.key, b.dataset.v);
+    },
+    'open-owe'() { $('oweDlg').showModal(); drawOwe(); $('oweDlg').scrollTop = 0; },
+    async 'owe-paid'(b) {
+        const { where, key, v, name } = b.dataset;
+        const saved = await setPaid(where, key, v);
+        if (saved) toast(`${name} marked paid (${v === 'PAID (CASH)' ? 'cash' : 'GCash'}).`, () => setPaid(where, where === 'today' ? saved : key, 'UNPAID'));
+    },
+    async 'sign-in'() {
+        $('loginError').hidden = true;
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try { await signInWithPopup(auth, provider); } catch (e) {
+            console.error(e);
+            const text = {
+                'auth/popup-closed-by-user': 'Sign-in was closed before it finished. Try again.',
+                'auth/cancelled-popup-request': 'Sign-in was closed before it finished. Try again.',
+                'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups for this page, then try again.',
+                'auth/network-request-failed': 'No internet connection. Try again when you are online.',
+                'auth/unauthorized-domain': `Add ${location.hostname} in Firebase: Authentication, Settings, Authorized domains.`,
+                'auth/operation-not-allowed': 'Turn on Google in Firebase: Authentication, Sign-in method.',
+                'auth/configuration-not-found': 'Turn on Google in Firebase: Authentication, Sign-in method.'
+            }[e.code] || `Sign-in did not work (${e.code || 'unknown error'}). Open this page in Chrome and try again.`;
+            $('loginError').textContent = text;
+            $('loginError').hidden = false;
+        }
+    },
+    async 'sign-out'() {
+        if (saving) { toast('Still saving. Try again in a moment.'); return; }
+        try { await signOut(auth); } catch (e) { console.error(e); toast('Could not sign out. Try again.'); }
+    },
+    'pay-filter'(b) { payFilter = b.dataset.v; drawPayments(); },
+    'use-sum'(b) { savePaths({ [b.dataset.key + '/dayTotal']: b.dataset.v }); },
+    'open-menu'() {
+        if (!canSave()) return;
+        $('menuRows').innerHTML = [...menu].map(([n, p]) => menuRow(n, p)).join('');
+        $('menuText').value = menuText;
+        $('menuDlg').showModal();
+    },
+    'menu-add'() { $('menuRows').insertAdjacentHTML('beforeend', menuRow()); $('menuRows').lastElementChild.querySelector('input').focus(); },
+    'menu-del'(b) { b.parentElement.remove(); },
+    async 'menu-save'() {
+        const rows = readMenu();
+        if (!rows.length) { alert('Add at least one item.'); return; }
+        const bad = rows.find(([, p]) => p === '' || !/^₱?\s*[\d,]*\.?\d+$/.test(p));
+        if (bad) { alert(`Enter a price for ${bad[0]}.`); return; }
+        const text = rows.map(([n, p]) => `${n}:${amount(p)}`).join(', ');
+        $('menuDlg').close();
+        if (await savePaths({ [ACTIVE + '/menuItemsInput']: text })) toast('Menu saved.');
+    },
+    'close-dlg'(b) { b.closest('dialog').close(); },
+    archive() {
+        const unpaid = orders.filter(o => !isPaid(o));
+        $('archiveText').textContent = `${longDate($('orderDate').value)}: ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}, ₱${money(sumOf(orders))}.`
+            + (unpaid.length ? ` ${unpaid.length} still unpaid (₱${money(sumOf(unpaid))}). You can mark them paid later in History.` : ' Everyone has paid.');
+        $('archiveDlg').showModal();
+    },
+    async 'archive-yes'() {
+        $('archiveDlg').close();
+        const date = $('orderDate').value;
+        if (!connected) { toast('You are offline. Connect to the internet to archive.'); return; }
+        if (!date || !orders.length || days.some(d => d.dateKey === date)) return;
+        const next = dateFromIso(date);
+        next.setDate(next.getDate() + 1);
+        const nextDate = isoDate(next) > today() ? isoDate(next) : today();
+        const group = {
+            dateKey: date, date: longDate(date),
+            orders: orders.map(({ _key, ...o }) => o),
+            gcashRef1: '', gcashRef2: '', dayTotal: money(sumOf(orders))
+        };
+        // One save for both steps: either the day is archived and cleared, or nothing changes.
+        const ok = await savePaths({
+            [`${ARCHIVE}/${date.slice(0, 7)}/${date}`]: group,
+            [`${ACTIVE}/orderLog`]: null,
+            [`${ACTIVE}/orderDate`]: nextDate
+        });
+        if (ok) { resetForm(); toast(`Day archived. The order date is now ${dateFromIso(nextDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`); }
+    },
+    print() {
+        if (!orders.length) { toast('No orders to print yet.'); return; }
+        document.querySelectorAll('.printDateHeading').forEach(h => { h.textContent = longDate($('orderDate').value); });
+        $('printSummary').innerHTML = kitchenTotals().map(([n, q]) => `<tr><td>${esc(n)}</td><td><strong>${esc(q)}</strong></td></tr>`).join('');
+        $('printOrders').innerHTML = orders.map(o => `<tr><td><strong>${esc(o.name)}</strong></td><td>${esc(describe(o.items))}</td></tr>`).join('');
+        window.print();
+    }
+};
+document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (b && !b.disabled) actions[b.dataset.act](b);
+});
+
+/* Subtotals, day totals and GCash notes */
+document.addEventListener('change', e => {
+    const f = e.target.dataset.field;
+    if (!f) return;
+    const key = e.target.dataset.key;
+    let v = e.target.value.trim();
+    if (f === 'subtotal' || f === 'dayTotal') e.target.value = v = money(v);
+    if (f !== 'subtotal') savePaths({ [`${key}/${f}`]: v });
+    else if (e.target.dataset.where === 'today') changeOne(key, () => ({ customTotal: v }));
+    else savePaths({ [key + '/customTotal']: v });
+});
+$('orderDate').addEventListener('change', async e => {
+    const v = e.target.value;
+    if (!v || !activeLoaded) { e.target.value = shownDate; if (!activeLoaded) canSave(); return; }
+    shownDate = v;
+    render();
+    savePaths({ [ACTIVE + '/orderDate']: v });
+});
+$('monthFilter').addEventListener('change', drawHistory);
+$('unpaidDays').addEventListener('change', drawHistory);
+document.addEventListener('toggle', e => {
+    if (e.target.matches?.('details.day')) openDays[e.target.open ? 'add' : 'delete'](e.target.dataset.path);
+}, true);
+
+/* ---------- Live data ---------- */
+let shownDate = today();
+$('orderDate').value = shownDate;
+drawMenu();
+render();
+
+function loadError(err) {
+    console.error(err);
+    $('notice').hidden = false;
+    $('notice').textContent = `${auth.currentUser?.email || 'This account'} is not allowed to open these orders. Sign out below and use an allowed account, or add this email to the Realtime Database rules.`;
+}
+/* Nothing is loaded until someone signs in. The database rules decide which accounts are allowed. */
+let signedIn = false;
+onAuthStateChanged(auth, user => {
+    if (signedIn) {
+        if (!user || user.email !== signedIn) location.reload();   // clears the orders from the screen
+        return;
+    }
+    if (!user) {
+        $('loginText').textContent = 'Use a Google account that is allowed to open this system.';
+        $('loginBtn').hidden = false;
+        return;
+    }
+    signedIn = user.email;
+    $('accountText').textContent = `Signed in as ${user.email}`;
+    document.body.classList.remove('signed-out');
+    startData();
+});
+
+function startData() {
+onValue(ref(db, '.info/connected'), s => { connected = s.val() === true; showSync(); });
+onValue(ref(db, ACTIVE), snap => {
+    const data = snap.val() || {};
+    activeLoaded = true;
+    if (data.orderDate) shownDate = data.orderDate;
+    $('orderDate').value = shownDate;
+    const list = toList(data.orderLog), keys = keysOf(list);
+    orders = list.map((o, i) => ({ ...o, _key: keys[i] }));
+    const text = data.menuItemsInput || DEFAULT_MENU;
+    if (text !== menuText) { menuText = text; menu = parseMenu(text); redrawMenu(); }
+    render();
+}, loadError);
+onValue(ref(db, ARCHIVE), snap => {
+    const data = snap.val() || {};
+    archiveLoaded = true;
+    days = [];
+    const add = (g, path, key) => {
+        if (!g || typeof g !== 'object') return;
+        days.push({
+            ...g, path,
+            dateKey: g.dateKey || (/^\d{4}-\d{2}-\d{2}$/.test(key) ? key : ''),
+            orders: Object.entries(g.orders || {}).filter(([, o]) => o).map(([k, o]) => ({ ...o, _k: k }))
+        });
+    };
+    Object.entries(data).forEach(([key, item]) => {
+        if (!item || typeof item !== 'object') return;
+        if (item.orders) add(item, `${ARCHIVE}/${key}`, key);      // oldest records, not in a month folder
+        else Object.entries(item).forEach(([day, g]) => add(g, `${ARCHIVE}/${key}/${day}`, day));
+    });
+    days.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+    render();
+}, loadError);
+}
+</script>
+</body>
+</html>
