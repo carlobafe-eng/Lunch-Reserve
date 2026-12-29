@@ -87,6 +87,9 @@ input[type=text], input[type=number], select, textarea { width: 100%; min-height
 .img-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .kitchen .row small { display: block; font-size: .88rem; font-weight: 400; color: var(--muted); }
 .img-acts .wide { grid-column: 1 / -1; }
+.office-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.office-row select { flex: 1; min-width: 0; }
+.office-row .btn { white-space: nowrap; flex: none; }
 .title-row .btn { white-space: nowrap; flex: none; }
 
 .menu-list { margin-top: 12px; display: grid; grid-template-columns: 1fr; column-gap: 28px; }
@@ -222,6 +225,11 @@ dialog #toast { bottom: auto; top: 10px; }
                 <input type="text" id="personName" list="knownNames" placeholder="e.g. Austin">
                 <datalist id="knownNames"></datalist>
                 <p class="warn" id="dupHint" hidden></p>
+                <label class="field" for="officeSel" style="margin-top:12px">Office</label>
+                <div class="office-row" style="margin-bottom:0">
+                    <select id="officeSel"></select>
+                    <button type="button" class="btn" data-act="open-offices">Edit offices</button>
+                </div>
                 <p class="hint" id="pastHint" style="margin-top:6px" hidden>This changes an archived day. Prices come from the current menu, so check the total.</p>
                 <div class="menu-list" id="menuList"></div>
                 <div class="savebar">
@@ -236,7 +244,11 @@ dialog #toast { bottom: auto; top: 10px; }
 
         <!-- KITCHEN -->
         <section id="tab-kitchen" hidden>
-            <h2 class="section-title">Total needed</h2>
+            <div id="kitchenPick" style="margin-top:14px" hidden>
+                <label class="field" for="kitchenOffice">Show</label>
+                <select id="kitchenOffice"></select>
+            </div>
+            <h2 class="section-title" id="kitchenTitle">Total needed</h2>
             <div class="rows kitchen" id="kitchenList"></div>
             <button class="btn main wide" style="margin-top:14px" data-act="kitchen-image">Create kitchen image</button>
             <button class="btn wide" style="margin-top:8px" data-act="print">Print kitchen summary</button>
@@ -290,6 +302,16 @@ dialog #toast { bottom: auto; top: 10px; }
         </div>
     </dialog>
 
+    <dialog id="officeDlg" aria-labelledby="officeDlgTitle">
+        <h2 id="officeDlgTitle">Offices</h2>
+        <p class="hint">Up to 5 offices. If you rename one, today's orders for it are renamed too.</p>
+        <div id="officeRows"></div>
+        <div class="dlg-acts">
+            <button class="btn" data-act="close-dlg">Cancel</button>
+            <button class="btn main" data-act="offices-save">Save offices</button>
+        </div>
+    </dialog>
+
     <dialog id="imgDlg" aria-labelledby="imgTitle">
         <h2 id="imgTitle"></h2>
         <div class="img-box" tabindex="0"><img id="imgView" alt=""></div>
@@ -322,7 +344,7 @@ dialog #toast { bottom: auto; top: 10px; }
 <div id="print-area">
     <h2>Kitchen Summary</h2>
     <p class="printDateHeading"></p>
-    <h3>To cook</h3>
+    <h3 id="printCookTitle">To cook</h3>
     <table><tbody id="printSummary"></tbody></table>
     <h3>Orders by name</h3>
     <table><tbody id="printOrders"></tbody></table>
@@ -362,6 +384,11 @@ let activeLoaded = false, archiveLoaded = false, connected = false, saving = 0;
 let draft = new Map();      // item -> { whole, half }
 let editing = null;         // { where, key, path, signature, title, button, ... } while revising an order
 let payFilter = 'all';
+const MAX_OFFICES = 5;
+let offices = [];           // office names, in the order they were entered
+let officeTouched = false;  // someone picked an office by hand, so don't fill it in from the name
+let kitchenView = 'all';    // 'all', 'none' (orders without an office) or 'office:' + name
+let officesAtOpen = [];     // the names as they were when the office window opened
 const openDays = new Set();
 
 const $ = id => document.getElementById(id);
@@ -455,10 +482,31 @@ function keysOf(list) {
     });
 }
 
+/* ---------- Offices ---------- */
+const officeOf = o => offices.find(n => normName(n) === normName(o.office)) || '';
+const kitchenOffice = () => kitchenView.startsWith('office:') ? kitchenView.slice(7) : kitchenView === 'none' ? 'No office' : '';
+const kitchenOrders = () => kitchenView === 'all' ? orders : orders.filter(o => officeOf(o) === (kitchenView === 'none' ? '' : kitchenOffice()));
+/* Only touches a list when it really changed, so an open dropdown is not disturbed. */
+function fillSelect(el, html, value) {
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    el.value = value;
+}
+function drawOfficeSelect(value = $('officeSel').value) {
+    const names = value && !offices.includes(value) ? [...offices, value] : offices;
+    fillSelect($('officeSel'), `<option value="">${names.length ? 'Choose an office' : 'No offices yet'}</option>`
+        + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join(''), value);
+}
+/* The office this person last ordered from */
+function lastOffice(name) {
+    const n = normName(name);
+    const o = n && [...orders].reverse().concat(days.flatMap(d => d.orders)).find(x => normName(x.name) === n && officeOf(x));
+    return o ? officeOf(o) : '';
+}
+
 /* What to cook: one line per item. All rice is counted together, with whole and half cups apart. */
 function kitchenTotals() {
     const totals = new Map();
-    orders.forEach(o => toList(o.items).forEach(({ item, qty }) => {
+    kitchenOrders().forEach(o => toList(o.items).forEach(({ item, qty }) => {
         const n = String(item).toLowerCase(), rice = n.includes('rice'), key = rice ? 'rice' : item;
         const t = totals.get(key) || { whole: 0, half: 0 };
         if (rice && n.includes('half') && qty !== 0.5) t.half += qty;
@@ -475,7 +523,9 @@ function kitchenTotals() {
         };
     }).sort((a, b) => (b.name === 'Rice') - (a.name === 'Rice'));
 }
-const kitchenHead = () => `${longDate($('orderDate').value)}, ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}`;
+const orderCount = n => `${n} ${n === 1 ? 'order' : 'orders'}`;
+const kitchenHead = () => `${longDate($('orderDate').value)}, ${orderCount(kitchenOrders().length)}`;
+const cookTitle = () => kitchenOffice() ? `To cook: ${kitchenOffice()}` : 'To cook';
 
 /* ---------- Messages ---------- */
 let toastTimer;
@@ -624,9 +674,10 @@ function drawDup() {
 }
 
 function drawOrders() {
+    drawOfficeSelect();
     $('ordersTitle').textContent = orders.length ? `Orders (${orders.length})` : 'Orders';
     $('ordersList').innerHTML = !activeLoaded ? '<p class="empty">Loading orders…</p>' : orders.map(o => `<div class="row">
-        <div class="row-top"><div><strong>${esc(o.name)}</strong><br>${esc(describe(o.items))}</div><span class="amount">₱${money(o.customTotal)}</span></div>
+        <div class="row-top"><div><strong>${esc(o.name)}</strong>${o.office ? ` <span class="hint">${esc(o.office)}</span>` : ''}<br>${esc(describe(o.items))}</div><span class="amount">₱${money(o.customTotal)}</span></div>
         <div class="acts">
             <button class="btn" data-act="edit" data-key="${esc(o._key)}">Edit</button>
             <button class="btn danger" data-act="remove" data-key="${esc(o._key)}">Remove</button>
@@ -634,6 +685,14 @@ function drawOrders() {
 }
 
 function drawKitchen() {
+    const count = n => orders.filter(o => officeOf(o) === n).length;
+    const none = count('');
+    const views = [['all', `All offices (${orderCount(orders.length)})`], ...offices.map(n => ['office:' + n, `${n} (${orderCount(count(n))})`])];
+    if (none) views.push(['none', `No office (${orderCount(none)})`]);
+    if (!offices.length || !views.some(([v]) => v === kitchenView)) kitchenView = 'all';
+    $('kitchenPick').hidden = !offices.length;
+    fillSelect($('kitchenOffice'), views.map(([v, text]) => `<option value="${esc(v)}">${esc(text)}</option>`).join(''), kitchenView);
+    $('kitchenTitle').textContent = !offices.length ? 'Total needed' : `Total needed: ${kitchenOffice() || 'all offices'}`;
     const rows = kitchenTotals();
     $('kitchenList').innerHTML = rows.map(k => `<div class="row"><span>${esc(k.name)}${k.note ? `<small>${k.note}</small>` : ''}</span><strong>${k.qty}</strong></div>`).join('')
         || '<p class="empty">Totals appear here once there are orders.</p>';
@@ -737,7 +796,9 @@ function drawOwe() {
 }
 
 /* ---------- Order form ---------- */
-function showForm(edit, name, items) {
+function showForm(edit, name, items, office = '') {
+    officeTouched = !!office;
+    drawOfficeSelect(office);
     editing = edit;
     draft = items;
     $('personName').value = name;
@@ -754,15 +815,21 @@ function findPast(b) {
     const day = days.find(d => d.path === b.dataset.path);
     return { day, order: day?.orders.find(o => o._k === b.dataset.key) };
 }
-$('personName').addEventListener('input', drawDup);
+$('personName').addEventListener('input', () => {
+    drawDup();
+    if (!editing?.signature && !officeTouched) drawOfficeSelect(lastOffice($('personName').value));
+});
+$('officeSel').addEventListener('change', () => { officeTouched = !!$('officeSel').value; });
+$('kitchenOffice').addEventListener('change', e => { kitchenView = e.target.value; drawKitchen(); });
 $('orderForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const name = $('personName').value.trim(), items = draftItems();
+    const name = $('personName').value.trim(), items = draftItems(), office = $('officeSel').value;
     if (!name) { toast('Enter the person\'s name.'); $('personName').focus(); return; }
+    if (offices.length && !office && editing?.where !== 'past') { toast('Choose the office for this order.'); $('officeSel').focus(); return; }
     if (!items.length) { toast('Tap + to add at least one item.'); return; }
     if (!canSave()) return;
 
-    const was = { name: $('personName').value, draft, editing };
+    const was = { name: $('personName').value, draft, editing, office };
     const total = money(formTotal());
     const past = editing?.where === 'past';
     const unpriced = past ? items.concat(toList(editing.items)).some(i => !menu.has(i.item)) : items.some(i => !menu.has(i.item));
@@ -773,8 +840,8 @@ $('orderForm').addEventListener('submit', async e => {
         if (changed && unpriced) note = `Saved. One item is not on the current menu, so check the subtotal in ${past ? 'History' : 'Payments'}.`;
         else if (changed && old && isPaid(old) && money(old.customTotal) !== total) note = `Saved. ${name} already paid ₱${money(old.customTotal)}, and the new total is ₱${total}.`;
     }
-    const edit = changed ? { name, items, customTotal: total } : { name };
-    const fresh = { id: newId(), name, items, customTotal: total, paymentStatus: 'UNPAID', paidTimeStamp: '' };
+    const edit = changed ? { name, office, items, customTotal: total } : { name, office };
+    const fresh = { id: newId(), name, office, items, customTotal: total, paymentStatus: 'UNPAID', paidTimeStamp: '' };
     const { key, path } = editing || {};
     if (past && editing.signature) job = changeDay(path, list => list[key] ? void Object.assign(list[key], edit) : false);
     else if (past) job = changeDay(path, list => { list[nextKey(list)] = fresh; });
@@ -784,7 +851,7 @@ $('orderForm').addEventListener('submit', async e => {
     if (past) { openDays.add(path); goTab('history'); drawHistory(); }
     if (await job) toast(note);
     else if (!$('personName').value && !draft.size && !editing) {   // put the order back so it isn't lost
-        showForm(was.editing, was.name, was.draft);
+        showForm(was.editing, was.name, was.draft, was.office);
         if (past) goTab('orders');
     }
 });
@@ -912,7 +979,7 @@ const actions = {
     edit(b) {
         const o = orders.find(x => x._key === b.dataset.key);
         if (!o) return;
-        showForm({ where: 'today', key: o._key, signature: signature(o.items), title: `Edit ${o.name}'s order`, button: 'Save changes' }, o.name, portions(o.items));
+        showForm({ where: 'today', key: o._key, signature: signature(o.items), title: `Edit ${o.name}'s order`, button: 'Save changes' }, o.name, portions(o.items), officeOf(o) || o.office);
         scrollTo({ top: 0, behavior: 'smooth' });
     },
     'cancel-edit'() {
@@ -926,7 +993,7 @@ const actions = {
         showForm({
             where: 'past', path: day.path, key: o._k, signature: signature(o.items), items: o.items,
             oldTotal: o.customTotal, oldStatus: o.paymentStatus, title: `Edit ${o.name}'s order, ${shortDate(day)}`, button: 'Save changes'
-        }, o.name, portions(o.items));
+        }, o.name, portions(o.items), officeOf(o) || o.office);
         goTab('orders');
     },
     'add-past'(b) {
@@ -1009,13 +1076,38 @@ const actions = {
         return showImage('Menu image', 'menu', 'Lunch Menu', longDate($('orderDate').value), pen =>
             menu.forEach((p, n) => pen.menu(n[0].toUpperCase() + n.slice(1), '₱' + p.toLocaleString('en-US', { minimumFractionDigits: p % 1 ? 2 : 0, maximumFractionDigits: 2 }))));
     },
+    'open-offices'() {
+        if (!canSave()) return;
+        officesAtOpen = [...offices];
+        $('officeRows').innerHTML = Array.from({ length: MAX_OFFICES }, (_, i) =>
+            `<input type="text" class="o-name" style="margin-top:8px" maxlength="30" value="${esc(offices[i])}" placeholder="Office ${i + 1}" aria-label="Office ${i + 1}">`).join('');
+        $('officeDlg').showModal();
+    },
+    async 'offices-save'() {
+        const old = officesAtOpen;
+        const typed = [...document.querySelectorAll('.o-name')].map(i => i.value.replace(/\s+/g, ' ').trim());
+        const list = typed.filter(Boolean), has = (names, n) => names.some(x => normName(x) === normName(n));
+        if (new Set(list.map(normName)).size !== list.length) { alert('Two offices have the same name.'); return; }
+        const renamed = new Map();
+        old.forEach((n, i) => { if (typed[i] && !has(list, n) && !has(old, typed[i])) renamed.set(normName(n), typed[i]); });
+        const inUse = old.find(n => !has(list, n) && !renamed.has(normName(n)) && orders.some(o => normName(o.office) === normName(n)));
+        if (inUse) { alert(`${inUse} still has orders today. Move those orders to another office first.`); return; }
+        $('officeDlg').close();
+        const picked = renamed.get(normName($('officeSel').value));
+        if (!await savePaths({ [ACTIVE + '/offices']: list.length ? list : null })) return;
+        if (picked) drawOfficeSelect(picked);
+        if (orders.some(o => renamed.has(normName(o.office)))
+            && !await changeOrders(cur => cur.map(o => renamed.has(normName(o.office)) ? { ...o, office: renamed.get(normName(o.office)) } : o))) return;
+        toast('Offices saved.');
+    },
     'kitchen-image'() {
-        if (!orders.length) { toast('No orders yet.'); return; }
-        return showImage('Kitchen image', 'kitchen', 'Kitchen Summary', kitchenHead(), pen => {
-            pen.heading('To cook');
+        const list = kitchenOrders(), office = kitchenOffice();
+        if (!list.length) { toast('No orders yet.'); return; }
+        return showImage(office ? `Kitchen image: ${office}` : 'Kitchen image', office ? 'kitchen-' + office.replace(/[^\p{L}\p{N}]+/gu, '-') : 'kitchen', 'Kitchen Summary', kitchenHead(), pen => {
+            pen.heading(cookTitle());
             kitchenTotals().forEach(k => pen.cook(k));
             pen.heading('Orders by name');
-            orders.forEach(o => pen.order(o.name, describe(o.items)));
+            list.forEach(o => pen.order(o.name, describe(o.items)));
         });
     },
     async 'send-image'() {
@@ -1063,10 +1155,12 @@ const actions = {
         if (ok) { resetForm(); toast(`Day archived. The order date is now ${dateFromIso(nextDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`); }
     },
     print() {
-        if (!orders.length) { toast('No orders to print yet.'); return; }
+        const list = kitchenOrders();
+        if (!list.length) { toast('No orders to print yet.'); return; }
+        $('printCookTitle').textContent = cookTitle();
         document.querySelector('.printDateHeading').textContent = kitchenHead();
         $('printSummary').innerHTML = kitchenTotals().map(k => `<tr><td>${k.qty}</td><td>${esc(k.name)}${k.note ? ` <small>(${k.note})</small>` : ''}</td></tr>`).join('');
-        $('printOrders').innerHTML = orders.map(o => `<tr><td><span class="tick"></span></td><td>${esc(o.name)}</td><td>${esc(describe(o.items))}</td></tr>`).join('');
+        $('printOrders').innerHTML = list.map(o => `<tr><td><span class="tick"></span></td><td>${esc(o.name)}</td><td>${esc(describe(o.items))}</td></tr>`).join('');
         window.print();
     }
 };
@@ -1137,6 +1231,7 @@ onValue(ref(db, ACTIVE), snap => {
     $('orderDate').value = shownDate;
     const list = toList(data.orderLog), keys = keysOf(list);
     orders = list.map((o, i) => ({ ...o, _key: keys[i] }));
+    offices = toList(data.offices).map(String).slice(0, MAX_OFFICES);
     const text = data.menuItemsInput || DEFAULT_MENU;
     if (text !== menuText) { menuText = text; menu = parseMenu(text); redrawMenu(); }
     render();
